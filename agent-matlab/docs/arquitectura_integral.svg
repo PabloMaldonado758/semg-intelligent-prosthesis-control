@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2200" height="1120" viewBox="0 0 2200 1120" role="img" aria-label="Arquitectura del agente de prótesis de mano">
+<defs>
+<marker id="a" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1 1 L11 6 L1 11Z" fill="#41627d"/></marker>
+<marker id="f" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1 1 L11 6 L1 11Z" fill="#d26344"/></marker>
+<style>
+text{font-family:Arial,'Segoe UI',sans-serif;fill:#153754}
+.title{font-size:43px;font-weight:700;fill:#082d50}.sub{font-size:22px;fill:#527087}
+.section{font-size:25px;font-weight:700;fill:#17486b;letter-spacing:1px}
+.label{font-size:24px;font-weight:700}.body{font-size:18px;fill:#46637a}.note{font-size:17px;fill:#527087}
+.flow{fill:none;stroke:#41627d;stroke-width:4;marker-end:url(#a)}
+.feedback{fill:none;stroke:#d26344;stroke-width:4;marker-end:url(#f)}
+</style></defs>
+<rect width="2200" height="1120" fill="#f3f7fa"/>
+<rect x="30" y="24" width="2140" height="1072" rx="30" fill="white" stroke="#d4e0e8" stroke-width="2"/>
+<text x="85" y="86" class="title">Arquitectura del agente para prótesis de mano</text>
+<text x="85" y="124" class="sub">Arquitectura implementada · MATLAB R2023b · apertura, cierre y reposo</text>
+<rect x="72" y="154" width="2056" height="200" rx="22" fill="#eaf3f9"/>
+<text x="102" y="195" class="section">A · PREPARACIÓN DEL MODELO (FUERA DE LÍNEA)</text>
+<rect x="72" y="395" width="2056" height="330" rx="22" fill="#f8fafc" stroke="#dde7ee"/>
+<text x="102" y="437" class="section">B · CONTROL EN MATLAB (MYO EN VIVO O CSV)</text>
+<rect x="72" y="754" width="2056" height="300" rx="22" fill="#fff7f2" stroke="#f1d9c8"/>
+<text x="102" y="796" class="section">C · RETROALIMENTACIÓN DE POSICIÓN</text>
+<rect x="100" y="226" width="400" height="100" rx="17" fill="#fff" stroke="#b9cfdd" stroke-width="2.5"/>
+<text x="300.0" y="265" text-anchor="middle" class="label">Captura manual</text>
+<text x="300.0" y="297" text-anchor="middle" class="body">MyoMex · 8 canales sEMG</text>
+<rect x="600" y="226" width="400" height="100" rx="17" fill="#fff" stroke="#b9cfdd" stroke-width="2.5"/>
+<text x="800.0" y="265" text-anchor="middle" class="label">Ensayos CSV</text>
+<text x="800.0" y="297" text-anchor="middle" class="body">Reposo · abrir · cerrar</text>
+<rect x="1100" y="226" width="400" height="100" rx="17" fill="#fff" stroke="#b9cfdd" stroke-width="2.5"/>
+<text x="1300.0" y="265" text-anchor="middle" class="label">Entrenamiento</text>
+<text x="1300.0" y="297" text-anchor="middle" class="body">Python / PyTorch</text>
+<rect x="1600" y="226" width="400" height="100" rx="17" fill="#fff" stroke="#b9cfdd" stroke-width="2.5"/>
+<text x="1800.0" y="265" text-anchor="middle" class="label">Checkpoint</text>
+<text x="1800.0" y="297" text-anchor="middle" class="body">Time-LLM adaptado</text>
+<path class="flow" d="M506 276 H582"/>
+<path class="flow" d="M1006 276 H1082"/>
+<path class="flow" d="M1506 276 H1582"/>
+<rect x="75" y="494" width="300" height="160" rx="17" fill="#e9f7ef" stroke="#56a67e" stroke-width="2.5"/>
+<text x="225.0" y="541" text-anchor="middle" class="label">Entrada sEMG</text>
+<text x="225.0" y="573" text-anchor="middle" class="body">MyoMex en vivo o CSV</text>
+<text x="225.0" y="599" text-anchor="middle" class="body">Ventana de 200 ms</text>
+<rect x="425" y="494" width="300" height="160" rx="17" fill="#ebf2ff" stroke="#6b91ca" stroke-width="2.5"/>
+<text x="575.0" y="541" text-anchor="middle" class="label">Time-LLM</text>
+<text x="575.0" y="573" text-anchor="middle" class="body">Intención desde 8 canales</text>
+<text x="575.0" y="599" text-anchor="middle" class="body">Checkpoint entrenado</text>
+<rect x="775" y="494" width="300" height="160" rx="17" fill="#ebf2ff" stroke="#6b91ca" stroke-width="2.5"/>
+<text x="925.0" y="541" text-anchor="middle" class="label">Filtro de decisión</text>
+<text x="925.0" y="573" text-anchor="middle" class="body">−1 abrir · 0 reposo · +1 cerrar</text>
+<text x="925.0" y="599" text-anchor="middle" class="body">Confianza y votos</text>
+<rect x="1125" y="494" width="300" height="160" rx="17" fill="#fff1e8" stroke="#dc9460" stroke-width="2.5"/>
+<text x="1275.0" y="541" text-anchor="middle" class="label">Planificador</text>
+<text x="1275.0" y="573" text-anchor="middle" class="body">Validado o LLM remoto</text>
+<text x="1275.0" y="599" text-anchor="middle" class="body">move_hand / hold_position</text>
+<rect x="1475" y="494" width="300" height="160" rx="17" fill="#fceeee" stroke="#d77e7e" stroke-width="2.5"/>
+<text x="1625.0" y="541" text-anchor="middle" class="label">Seguridad MATLAB</text>
+<text x="1625.0" y="573" text-anchor="middle" class="body">Límites, velocidad y tope</text>
+<text x="1625.0" y="599" text-anchor="middle" class="body">Confirmación sEMG si LLM</text>
+<rect x="1825" y="494" width="300" height="160" rx="17" fill="#e9f7ef" stroke="#56a67e" stroke-width="2.5"/>
+<text x="1975.0" y="541" text-anchor="middle" class="label">Destino</text>
+<text x="1975.0" y="573" text-anchor="middle" class="body">Simulador o prótesis física</text>
+<text x="1975.0" y="599" text-anchor="middle" class="body">Trama A–F o paro S</text>
+<path class="flow" d="M379 574 H412"/>
+<path class="flow" d="M729 574 H762"/>
+<path class="flow" d="M1079 574 H1112"/>
+<path class="flow" d="M1429 574 H1462"/>
+<path class="flow" d="M1779 574 H1812"/>
+<rect x="1110" y="363" width="330" height="83" rx="17" fill="#fff9e9" stroke="#dfbd6a" stroke-width="2.5"/>
+<text x="1275.0" y="398" text-anchor="middle" class="label">Prompt + herramientas</text>
+<text x="1275.0" y="430" text-anchor="middle" class="body">Solo LLM remoto</text>
+<path class="flow" d="M1275 448 V480"/>
+<path class="flow" d="M1975 656 V830"/>
+<rect x="1650" y="842" width="475" height="104" rx="17" fill="#fff" stroke="#e2b69c" stroke-width="2.5"/>
+<text x="1887.5" y="877" text-anchor="middle" class="label">Telemetría según destino</text>
+<text x="1887.5" y="909" text-anchor="middle" class="body">Simulador: GET /api/state</text>
+<text x="1887.5" y="935" text-anchor="middle" class="body">Prótesis: GET /status</text>
+<path d="M1887 948 V1004 H1275" fill="none" stroke="#d26344" stroke-width="4"/>
+<path class="feedback" d="M1275 1004 V666"/>
+<path class="feedback" d="M1625 1004 V666"/>
+<circle cx="1625" cy="1004" r="7" fill="#d26344"/>
+<text x="1135" y="824" class="note">solo LLM remoto</text>
+<text x="1535" y="824" class="note">siempre</text>
+<text x="105" y="1025" class="note">La GUI muestra y registra las posiciones; el siguiente ciclo recalcula el paso con esa telemetría.</text>
+<text x="105" y="1052" class="note">Simulador: posición calculada. Prótesis física: encóderes A, B, C, D y F.</text>
+<text x="105" y="1080" class="note">La salida física permanece deshabilitada por defecto. El servo E carece de encóder y no se mueve automáticamente en hardware.</text>
+</svg>

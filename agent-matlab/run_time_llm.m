@@ -1,0 +1,224 @@
+function results = run_time_llm(c)
+% Agente MATLAB: sEMG -> Time-LLM -> tool call -> encoders -> siguiente ciclo.
+if nargin==0, c=time_llm_config(); end
+base=fileparts(mfilename('fullpath'));
+addpath(base,fullfile(base,'analysis'),fullfile(base,'acquisition'));
+if strcmp(c.target,'hardware')&&strcmp(c.hardware_mode,'serial')
+    runtime=agent_control_session(c);
+    cleanup=onCleanup(@() runtime.finish()); %#ok<NASGU>
+    done=false;
+    while ~done && ~stop_requested(c)
+        [~,done]=runtime.step();
+        if ~done, pause(runtime.poll_period_s); end
+    end
+    results=runtime.finish(); return
+end
+assert(ismember(c.target,{'simulator','hardware'}),'Destino desconocido.');
+assert(ismember(c.source,{'csv','myo_mex'}),'Fuente desconocida.');
+assert(ismember(c.model_mode,{'time_llm','time_llm_v1','baseline'}),'Modelo desconocido.');
+if strcmp(c.target,'hardware')
+    agent_hardware_preflight(c);
+end
+modelFile=c.model_file;
+if strcmp(c.model_mode,'time_llm_v1'), modelFile=c.model_file_v1; end
+if ~strcmp(c.model_mode,'baseline')
+    assert(isfile(modelFile),'Falta checkpoint Time-LLM.');
+else
+    assert(isfile(c.baseline_file),'Falta modelo de referencia.');
+    baseline=load(c.baseline_file);
+end
+if strcmp(c.source,'csv')
+    trials=load_replay_trials(c.csv_file,c.window_samples);
+    cycles=min(c.max_cycles,sum([trials.windows]));
+else
+    setup_myo_mex(dataset_config());
+    mm=connect_myo_mex();
+    myoCleanup=onCleanup(@() delete_myo(mm)); %#ok<NASGU>
+    m=mm.myoData(1);
+    m.clearLogs(); m.startStreaming();
+    cycles=c.max_cycles;
+end
+assert(cycles>=1,'No hay ventanas suficientes para ejecutar.');
+state=agent_read_state(c);
+assert_state(state);
+stopCleanup=onCleanup(@() agent_send_frame('S',c)); %#ok<NASGU>
+rows=cell(cycles,17); used=0; pending=0; votes=0; cursor=0;
+trialIndex=1; trialCycle=0;
+for k=1:cycles
+    if isfield(c,'should_stop'), drawnow; end
+    if stop_requested(c), break; end
+    cycleClock=tic;
+    if strcmp(c.source,'csv')
+        if trialCycle>=trials(trialIndex).windows
+            agent_send_frame('S',c);
+            trialIndex=trialIndex+1; trialCycle=0;
+            pending=0; votes=0;
+        end
+        trialCycle=trialCycle+1;
+        idx=(trialCycle-1)*c.window_samples+(1:c.window_samples);
+        raw=trials(trialIndex).raw(idx,:);
+        expectedDirection=mode(trials(trialIndex).direction(idx));
+        trialId=trials(trialIndex).id;
+    else
+        [raw,cursor,stopped]=read_myo_window(mm,m,cursor,c.window_samples,c);
+        if stopped, break; end
+        expectedDirection=NaN;
+        trialId='MyoMex en vivo'; trialCycle=k;
+    end
+    assert(size(raw,1)==c.window_samples && size(raw,2)==8,...
+        'Ventana sEMG invalida.');
+    emgMav=mean(abs(raw(:)));
+    if ~strcmp(c.model_mode,'baseline')
+        [direction,confidence,inferenceMs]=predict_direction_time_llm(raw,modelFile);
+    else
+        inferClock=tic;
+        [direction,confidence]=predict_direction_baseline(raw,baseline);
+        inferenceMs=1000*toc(inferClock);
+    end
+    if isfield(c,'should_stop'), drawnow; end
+    if stop_requested(c), break; end
+    state=agent_read_state(c);
+    assert_state(state);
+    candidate=direction;
+    if confidence<c.min_confidence, candidate=0; end
+    if candidate==pending, votes=votes+1;
+    else, pending=candidate; votes=1; end
+    applied=0;
+    if candidate~=0 && votes>=c.required_votes, applied=candidate; end
+    [call,reason]=agent_select_tool(applied,confidence,state,c);
+    if applied==0
+        if direction==0
+            reason='Reposo detectado';
+        elseif confidence<c.min_confidence
+            reason=sprintf('Confianza %.2f inferior al minimo %.2f',confidence,c.min_confidence);
+        else
+            reason=sprintf('Esperando estabilidad: %d de %d votos',votes,c.required_votes);
+        end
+    end
+    if isfield(c,'should_stop'), drawnow; end
+    decisionLimit=c.max_decision_age_s;
+    if strcmp(c.planner_mode,'llm'), decisionLimit=c.llm_decision_timeout_s; end
+    if toc(cycleClock)>decisionLimit && ...
+            ~strcmp(call.name,'hold_position')
+        call=struct('name','hold_position','arguments',struct());
+        reason='Decision obsoleta: se supero el plazo del ciclo';
+    end
+    if strcmp(c.source,'myo_mex') && strcmp(c.planner_mode,'llm') && ...
+            strcmp(call.name,'move_hand')
+        [currentIntent,detail]=agent_confirm_live_intent(...
+            m,c,modelFile,baseline,applied,cursor);
+        if ~currentIntent
+            call=struct('name','hold_position','arguments',struct());
+            reason=['LLM respondio, pero ' detail];
+        end
+    end
+    if strcmp(c.planner_mode,'llm') && strcmp(call.name,'move_hand')
+        state=agent_read_state(c);
+        assert_state(state);
+    end
+    if isfield(c,'should_stop'), drawnow; end
+    if stop_requested(c), break; end
+    try
+        [frame,arguments]=agent_validate_tool(call,state,c);
+    catch err
+        reason=['Llamada rechazada: ' err.message];
+        call=struct('name','hold_position','arguments',struct());
+        frame='S'; arguments=struct();
+    end
+    if strcmp(call.name,'move_hand') && strcmp(frame,'S')
+        call=struct('name','hold_position','arguments',struct());
+        arguments=struct();
+        applied=0;
+        if direction<0
+            reason='Limite de apertura alcanzado; la mano ya esta abierta';
+        else
+            reason='Tope de cierre configurado o limite fisico alcanzado';
+        end
+    end
+    if stop_requested(c), break; end
+    agent_send_frame(frame,c);
+    after=agent_read_state(c);
+    assert_state(after);
+    beforeCounts=position_vector(state);
+    afterCounts=position_vector(after);
+    used=used+1;
+    rows(used,:)={k,direction,confidence,applied,string(call.name),...
+        string(reason),string(jsonencode(arguments)),string(frame),...
+        inferenceMs,1000*toc(cycleClock),...
+        string(jsonencode(state.actuator_positions)),...
+        string(jsonencode(after.actuator_positions)),...
+        mean(abs(afterCounts-beforeCounts)),expectedDirection,...
+        string(trialId),trialCycle,emgMav};
+    if isfield(c,'on_cycle')
+        snapshot=struct('cycle',k,'prediction',direction,...
+            'expected_direction',expectedDirection,...
+            'trial_id',trialId,'trial_cycle',trialCycle,...
+            'emg_mav',emgMav,'raw',raw,...
+            'confidence',confidence,'tool',call.name,'reason',reason,...
+            'frame',frame,'inference_ms',inferenceMs,...
+            'cycle_ms',1000*toc(cycleClock),...
+            'positions',after.actuator_positions,'limits',after.limits);
+        c.on_cycle(snapshot);
+        drawnow;
+    end
+    pause(max(0,c.period_s-toc(cycleClock)));
+end
+results=cell2table(rows(1:used,:),'VariableNames',...
+    {'cycle','prediction','confidence','applied_direction','tool','reason',...
+    'arguments_json','frame','inference_ms','cycle_ms',...
+    'positions_before_json','positions_after_json','mean_abs_delta_counts',...
+    'expected_direction','trial_id','trial_cycle','emg_mav'});
+folder=fileparts(c.output_csv);
+if ~isfolder(folder), mkdir(folder); end
+writetable(results,c.output_csv);
+end
+
+function counts=position_vector(state)
+letters='ABCDEF'; counts=zeros(1,6);
+for j=1:6, counts(j)=double(state.actuator_positions.(letters(j))); end
+end
+
+function [raw,cursor,stopped]=read_myo_window(mm,m,cursor,n,c)
+deadline=tic;
+raw=[]; stopped=false;
+while true
+    drawnow; % permite ejecutar el temporizador MyoMex y el boton Detener
+    if stop_requested(c), stopped=true; return; end
+    assert(isvalid(mm) && isvalid(m),'Myo desconectado.');
+    count=size(m.emg_log,1);
+    if count>=cursor+n
+        % Para control en vivo se toma la ventana mas reciente. Si una
+        % inferencia tarda demasiado, se omiten muestras antiguas.
+        raw=double(m.emg_log(count-n+1:count,:));
+        cursor=count;
+        return
+    end
+    assert(toc(deadline)<3,...
+        'No llegaron 40 muestras sEMG del Myo en 3 s. Comprueba Myo Connect y la conexion del brazalete.');
+    pause(0.02);
+end
+end
+
+function stopped=stop_requested(c)
+stopped=false;
+if isfield(c,'should_stop')
+    stopped=logical(c.should_stop());
+end
+end
+
+function delete_myo(mm)
+if isvalid(mm)
+    try, delete(mm); catch, end
+end
+end
+
+function assert_state(state)
+letters='ABCDEF';
+assert(isfield(state,'actuator_positions') && isfield(state,'limits'),...
+    'No hay telemetria completa de posiciones y limites.');
+for j=1:6
+    key=letters(j);
+    assert(isfield(state.actuator_positions,key) && isfield(state.limits,key),...
+        'Falta telemetria de %s.',key);
+end
+end
