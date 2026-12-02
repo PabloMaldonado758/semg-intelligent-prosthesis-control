@@ -13,8 +13,7 @@ ignorados por Git; MyoMex conserva su código y licencia incluidos.
 
 El diseño actual de `time_llm_config.m` espera la sesión
 `agent-matlab/dataset/P001/20261028_125439/`, con los checkpoints
-`analysis/time_llm_direction_v2.pt`, `analysis/time_llm_direction.pt` y
-`analysis/baseline_model.mat`, y el CSV indicado en esa configuración.
+`analysis/time_llm_direction_v2.pt` y el CSV indicado en esa configuración.
 Para otros modelos o sesiones, cambiar las rutas de la configuración.
 
 La inferencia Python requiere la configuración y el tokenizador de DistilGPT-2

@@ -1,62 +1,60 @@
-# ProyectoTitulacion
+# Control de prótesis de mano con sEMG
 
-Agente MATLAB para clasificar apertura, cierre y reposo mediante señales sEMG
-del Myo. Incluye simulador HTTP/3D, clasificador Python/PyTorch, tool calling
-con LM Studio/Ollama y transporte USB para el firmware original Handi EPN V3.
+Proyecto MATLAB R2023b para estudiar la apertura, el cierre y el reposo de una mano protésica a partir de ocho canales sEMG del Myo. **ATIM-v2** (Adaptador Time-LLM para Intención Mioeléctrica, versión 2) estima la intención; un planificador validado o un LLM servido por LM Studio/Ollama propone la herramienta, y MATLAB comprueba límites antes de enviar comandos. El simulador 3D permite ensayar el flujo sin hardware.
 
-## Contenido de esta distribución
+## Qué contiene el repositorio
 
-- `agent-matlab/`: interfaz, adquisición, inferencia y control con feedback.
-- `simulator-prosthesis/`: simulador, servidor HTTP y Docker.
-- `prosthesis-code/`: fuentes de firmware de referencia.
-- `scripts/`: herramientas, monitor USB y pruebas.
-- `vendor/MyoMex/`: código de terceros con su licencia original.
+| Carpeta | Función |
+| --- | --- |
+| `agent-matlab/` | GUI de control, adquisición independiente, inferencia, validación y transporte. |
+| `simulator-prosthesis/` | API HTTP y visualización 3D. |
+| `prosthesis-code/` | Firmware de referencia y prototipos USB para la prótesis Handi. |
+| `scripts/` | Verificaciones, diagnóstico USB y preparación local. |
+| `vendor/MyoMex/` | Wrapper MyoMex de terceros, con su licencia y ejemplos. |
 
-Se excluyeron entornos virtuales, capturas de participantes, checkpoints,
-registros de ejecución, cachés y el SDK de Myo. **El clasificador necesita
-recursos externos antes de iniciar el agente**; esta carpeta no incluye pesos
-entrenados. El simulador se puede ejecutar independientemente.
+El inventario por archivo y la función de cada programa están en [la guía de módulos](docs/GUIA_PROGRAMAS.md). Las pruebas y los prototipos se conservan en sus carpetas; no forman parte del arranque normal.
 
-## Simulador
+## Preparar otra máquina
 
-Desde `simulator-prosthesis`, con Docker instalado:
+1. Instale MATLAB R2023b, Python 3.10, Docker Desktop y, para captura, Myo Connect con el SDK y MEX compatible. Consulte [recursos locales](RECURSOS_LOCALES.md). Signal Processing Toolbox se usa para sEMG; Parallel Computing Toolbox, para peticiones LLM asíncronas.
+2. Desde la raíz del repositorio, cree el entorno que espera `project_python.m`:
 
-```powershell
-docker compose up --build -d
+   ```powershell
+   py -3.10 -m venv .venv-matlab
+   .\.venv-matlab\Scripts\python.exe -m pip install -r requirements-matlab310-lock.txt
+   ```
+
+3. Restaure los checkpoints, datos de ejemplo y archivos de DistilGPT-2 desde su copia privada. No se incluyen en Git. Ajuste `agent-matlab/time_llm_config.m` si la sesión o los modelos están en otra ruta relativa a `agent-matlab`.
+   Para reutilizar temporalmente un entorno Python y caché de otra instalación, defina `ATIM_PYTHON` con la ruta de `python.exe` y `ATIM_HF_HOME` con la carpeta del caché antes de iniciar MATLAB. La instalación local predeterminada sigue siendo `.venv-matlab` o `.venv-time-llm` según la versión.
+4. Para levantar el simulador, en `simulator-prosthesis` ejecute `docker compose up --build -d`; después abra <http://127.0.0.1:8000/>.
+
+## Ejecutar
+
+En MATLAB, cambie la carpeta actual a la raíz del proyecto:
+
+```matlab
+f = iniciar_proyecto;  % Agente y simulador/LLM
 ```
 
-Abrir http://127.0.0.1:8000.
+Para capturar sEMG de forma independiente, con Myo Connect abierto:
 
-## Preparar MATLAB
-
-Validado en Windows con MATLAB R2023b y Python 3.10. Signal Processing Toolbox
-se utiliza en el procesamiento de señales y Parallel Computing Toolbox en el
-planificador remoto asíncrono. Para Myo se requieren Myo Connect y el SDK local.
-
-```powershell
-py -3.10 -m venv .venv-matlab
-.\.venv-matlab\Scripts\python.exe -m pip install -r requirements-matlab310-lock.txt
+```matlab
+f = iniciar_captura;
 ```
 
-Restaurar los recursos según [RECURSOS_LOCALES.md](RECURSOS_LOCALES.md).
-Después abrir MATLAB en la raíz y ejecutar `iniciar_proyecto`.
+La captura no necesita Python ni Docker. Elija un código de participante y un conjunto (`train`, `validation` o `test`) antes de conectar. Cada toma se inicia manualmente y se guarda solo después de revisarla. Cierre o desconecte esa GUI antes de usar el Myo en vivo desde el agente. Consulte [protocolo de adquisición](agent-matlab/acquisition/README.md).
 
-## LLM y prótesis real
+## Datos y privacidad
 
-LM Studio se administra por separado. El modelo predeterminado es
-`mistralai/ministral-3-3b`. Ver [latencia del LLM](agent-matlab/docs/LLM_LATENCIA.md).
-El servidor y los pesos del LLM remoto no están incluidos.
+Las tomas quedan en `agent-matlab/dataset/<participante>/<conjunto>_<fecha>/`. CSV, MAT, JSON, `manifest.csv` y `session_info.json` registran señales, instrucciones y calidad. Las etiquetas son la consigna dada a la persona; no son medición directa de flexión. El código `P001` seudonimiza, pero no convierte el dataset en anónimo. Guarde consentimientos, nombres, tabla de correspondencia y videos identificables fuera del repositorio y con acceso restringido. No publique datos ni checkpoints con `git add -f`.
 
-La integración USB vigente mantiene el firmware original:
-[guía USB](agent-matlab/docs/USB_AGENTE_ORIGINAL.md).
-La salida física está deshabilitada por defecto. Las propuestas de firmware
-alternativo son referencias históricas; no se necesitan para esta integración.
-La selección de dedos se filtra en el PC; no equivale a deshabilitación eléctrica.
-El firmware original no confirma comandos ni aporta watchdog de comunicación.
+## Alcance y evaluación
 
-## Verificación
+ATIM-v2 usa parches temporales y DistilGPT-2 congelado; devuelve intención de abrir, cerrar o reposar. Es el único clasificador activo. El LLM remoto, cuando se selecciona, planifica sobre esa intención y el estado, no recibe sEMG cruda ni sustituye la validación local. Los estados intermedios de la mano surgen al integrar pasos de control. La salida física permanece deshabilitada por defecto. Cada ciclo registra tiempos por etapa en CSV; la pestaña Rendimiento los muestra durante la sesión.
 
-En MATLAB, con los recursos necesarios restaurados:
+Las métricas documentadas en [Time-LLM v2](agent-matlab/docs/TIME_LLM_V2.md) provienen de una persona y una sesión. La etiqueta `train`/`validation`/`test` de captura organiza nuevas sesiones, pero el script de entrenamiento actual todavía divide ventanas dentro de una sesión. Una evaluación entre participantes requiere reservar personas completas y modificar el entrenamiento; no debe inferirse generalización de las métricas actuales.
+
+## Verificación y documentos
 
 ```matlab
 addpath('scripts');
@@ -64,23 +62,8 @@ verificar_llm_rapido;
 verificar_control_usb;
 ```
 
-Estas pruebas usan respuestas y transporte simulados, sin abrir la prótesis.
-El diagnóstico de conexión intermitente sigue pendiente de una reproducción
-física: las pruebas simuladas no certifican la estabilidad del hardware.
+Estas pruebas usan respuestas o transportes simulados. Para la API del simulador: `docker compose --profile test run --rm tests` desde `simulator-prosthesis`. Consulte [agente integrado](agent-matlab/docs/AGENTE_INTEGRADO.md), [GUI](agent-matlab/docs/GUI_INTEGRADA.md) y [simulador](simulator-prosthesis/README.md).
 
-## Publicar
+Para repetir la prueba integral de ATIM-v2 con el checkpoint privado, un CSV y el simulador, ejecute `addpath('scripts'); reporte = probar_atim_v2_csv;`. La función fuerza destino simulado y salida física deshabilitada. Consulte el [registro de esta prueba](docs/PRUEBA_CSV_ATIM_V2.md).
 
-Esta carpeta está preparada para un repositorio nuevo. No contiene historial Git
-ni un remoto configurado. Desde ella:
-
-```powershell
-git init
-git add .
-git status
-git commit -m "Importar proyecto"
-```
-
-Crear el repositorio en GitHub y configurar su remoto antes de hacer `push`.
-No agregar capturas o pesos ignorados con `git add -f`.
-Las licencias existentes se conservan; esta exportación no añade una licencia
-global ni cambia las condiciones del código de terceros.
+MyoMex conserva su licencia de terceros. Este repositorio no añade una licencia global a los componentes propios.

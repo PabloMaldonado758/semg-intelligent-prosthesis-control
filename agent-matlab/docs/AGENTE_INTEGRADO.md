@@ -1,10 +1,10 @@
 # Agente integrado de apertura y cierre
 
-La entrada recomendada es `iniciar_proyecto` desde la raíz de ProyectoTitulacion. `start_integrated_gui` crea la GUI y `agent_control_session` ejecuta ciclos incrementales con un temporizador. `run_time_llm(c)` ofrece la ruta de consola; la consulta LLM asíncrona está implementada en la sesión de la GUI.
+La entrada recomendada es `iniciar_proyecto` desde la raíz del repositorio. `start_integrated_gui` crea la GUI y `agent_control_session` ejecuta ciclos incrementales con un temporizador. `run_time_llm(c)` ofrece la ruta de consola; la consulta LLM asíncrona está implementada en la sesión de la GUI. La captura se abre por separado con `iniciar_captura`.
 
 ## Datos e inferencia
 
-La fuente puede ser un CSV, una carpeta de sesión o Myo en vivo mediante MyoMex. Se usan ventanas recientes de 40 × 8 muestras a 200 Hz. El modelo predeterminado es `time_llm_direction_v2.pt`; se puede elegir v1 o línea base para comparación. El checkpoint se carga una vez mediante Python 3.11 local y PyTorch. La señal usa la representación normalizada de entrenamiento; añadir filtros nuevos exige evaluación o reentrenamiento.
+La fuente puede ser un CSV, una carpeta de sesión o Myo en vivo mediante MyoMex. Se usan ventanas recientes de 40 × 8 muestras a 200 Hz. El único modelo activo es ATIM-v2, cuyo checkpoint es `time_llm_direction_v2.pt`. En MATLAB R2023b se carga una vez mediante el entorno local Python 3.10 y PyTorch. La señal usa la representación normalizada de entrenamiento; añadir filtros nuevos exige evaluación o reentrenamiento.
 
 La predicción es −1 abrir, 0 reposo o +1 cerrar y una probabilidad softmax. MATLAB exige confianza y votos consecutivos. Esta probabilidad no está calibrada como garantía de acierto.
 
@@ -21,7 +21,7 @@ La validación final calcula pasos desde la posición actual, limita velocidad y
 
 El simulador recibe `POST /api/command` y MATLAB consulta `GET /api/state`. Su feedback es una posición calculada. La prótesis HTTP usa `/cmd?c=...` y `/status`; A, B, C, D y F se apoyan en encóderes, mientras E se mantiene por carecer de encóder físico. No existe control de fuerza medido. El hardware está deshabilitado por defecto y sus límites requieren validación en el dispositivo.
 
-La sesión registra predicción, confianza, motivo, herramienta, argumentos, trama, latencias y posiciones antes/después en `logs`. La GUI muestra el recorrido como `(posición − mínimo)/(máximo − mínimo) × 100`.
+La sesión registra predicción, confianza, motivo, herramienta, argumentos, trama, posiciones antes/después y tiempos de adquisición, carga del modelo, inferencia, estado, planificación, validación, envío, feedback y ciclo completo en `logs`. La GUI muestra estos tiempos en Rendimiento y el recorrido como `(posición − mínimo)/(máximo − mínimo) × 100`.
 
 ## Estado experimental
 

@@ -15,18 +15,12 @@ if strcmp(c.target,'hardware')&&strcmp(c.hardware_mode,'serial')
 end
 assert(ismember(c.target,{'simulator','hardware'}),'Destino desconocido.');
 assert(ismember(c.source,{'csv','myo_mex'}),'Fuente desconocida.');
-assert(ismember(c.model_mode,{'time_llm','time_llm_v1','baseline'}),'Modelo desconocido.');
+assert(strcmp(c.model_mode,'time_llm'),'Solo ATIM-v2 esta disponible.');
 if strcmp(c.target,'hardware')
     agent_hardware_preflight(c);
 end
 modelFile=c.model_file;
-if strcmp(c.model_mode,'time_llm_v1'), modelFile=c.model_file_v1; end
-if ~strcmp(c.model_mode,'baseline')
-    assert(isfile(modelFile),'Falta checkpoint Time-LLM.');
-else
-    assert(isfile(c.baseline_file),'Falta modelo de referencia.');
-    baseline=load(c.baseline_file);
-end
+assert(isfile(modelFile),'Falta checkpoint ATIM-v2: %s',modelFile);
 if strcmp(c.source,'csv')
     trials=load_replay_trials(c.csv_file,c.window_samples);
     cycles=min(c.max_cycles,sum([trials.windows]));
@@ -42,7 +36,7 @@ assert(cycles>=1,'No hay ventanas suficientes para ejecutar.');
 state=agent_read_state(c);
 assert_state(state);
 stopCleanup=onCleanup(@() agent_send_frame('S',c)); %#ok<NASGU>
-rows=cell(cycles,17); used=0; pending=0; votes=0; cursor=0;
+rows=cell(cycles,24); used=0; pending=0; votes=0; cursor=0;
 trialIndex=1; trialCycle=0;
 for k=1:cycles
     if isfield(c,'should_stop'), drawnow; end
@@ -67,25 +61,24 @@ for k=1:cycles
     end
     assert(size(raw,1)==c.window_samples && size(raw,2)==8,...
         'Ventana sEMG invalida.');
+    acquisitionMs=1000*toc(cycleClock);
     emgMav=mean(abs(raw(:)));
-    if ~strcmp(c.model_mode,'baseline')
-        [direction,confidence,inferenceMs]=predict_direction_time_llm(raw,modelFile);
-    else
-        inferClock=tic;
-        [direction,confidence]=predict_direction_baseline(raw,baseline);
-        inferenceMs=1000*toc(inferClock);
-    end
+    [direction,confidence,inferenceMs,modelLoadMs]=predict_direction_time_llm(raw,modelFile);
     if isfield(c,'should_stop'), drawnow; end
     if stop_requested(c), break; end
+    stateClock=tic;
     state=agent_read_state(c);
     assert_state(state);
+    stateMs=1000*toc(stateClock);
     candidate=direction;
     if confidence<c.min_confidence, candidate=0; end
     if candidate==pending, votes=votes+1;
     else, pending=candidate; votes=1; end
     applied=0;
     if candidate~=0 && votes>=c.required_votes, applied=candidate; end
+    plannerClock=tic;
     [call,reason]=agent_select_tool(applied,confidence,state,c);
+    plannerMs=1000*toc(plannerClock);
     if applied==0
         if direction==0
             reason='Reposo detectado';
@@ -105,19 +98,24 @@ for k=1:cycles
     end
     if strcmp(c.source,'myo_mex') && strcmp(c.planner_mode,'llm') && ...
             strcmp(call.name,'move_hand')
+        confirmationClock=tic;
         [currentIntent,detail]=agent_confirm_live_intent(...
-            m,c,modelFile,baseline,applied,cursor);
+            m,c,modelFile,applied,cursor);
+        plannerMs=plannerMs+1000*toc(confirmationClock);
         if ~currentIntent
             call=struct('name','hold_position','arguments',struct());
             reason=['LLM respondio, pero ' detail];
         end
     end
     if strcmp(c.planner_mode,'llm') && strcmp(call.name,'move_hand')
+        stateClock=tic;
         state=agent_read_state(c);
         assert_state(state);
+        stateMs=stateMs+1000*toc(stateClock);
     end
     if isfield(c,'should_stop'), drawnow; end
     if stop_requested(c), break; end
+    validationClock=tic;
     try
         [frame,arguments]=agent_validate_tool(call,state,c);
     catch err
@@ -125,6 +123,7 @@ for k=1:cycles
         call=struct('name','hold_position','arguments',struct());
         frame='S'; arguments=struct();
     end
+    validationMs=1000*toc(validationClock);
     if strcmp(call.name,'move_hand') && strcmp(frame,'S')
         call=struct('name','hold_position','arguments',struct());
         arguments=struct();
@@ -136,9 +135,13 @@ for k=1:cycles
         end
     end
     if stop_requested(c), break; end
+    sendClock=tic;
     agent_send_frame(frame,c);
+    sendMs=1000*toc(sendClock);
+    feedbackClock=tic;
     after=agent_read_state(c);
     assert_state(after);
+    feedbackMs=1000*toc(feedbackClock);
     beforeCounts=position_vector(state);
     afterCounts=position_vector(after);
     used=used+1;
@@ -148,7 +151,8 @@ for k=1:cycles
         string(jsonencode(state.actuator_positions)),...
         string(jsonencode(after.actuator_positions)),...
         mean(abs(afterCounts-beforeCounts)),expectedDirection,...
-        string(trialId),trialCycle,emgMav};
+        string(trialId),trialCycle,emgMav,...
+        acquisitionMs,stateMs,plannerMs,validationMs,sendMs,feedbackMs,modelLoadMs};
     if isfield(c,'on_cycle')
         snapshot=struct('cycle',k,'prediction',direction,...
             'expected_direction',expectedDirection,...
@@ -157,6 +161,10 @@ for k=1:cycles
             'confidence',confidence,'tool',call.name,'reason',reason,...
             'frame',frame,'inference_ms',inferenceMs,...
             'cycle_ms',1000*toc(cycleClock),...
+            'acquisition_ms',acquisitionMs,'state_ms',stateMs,...
+            'planner_ms',plannerMs,'validation_ms',validationMs,...
+            'send_ms',sendMs,'feedback_ms',feedbackMs,...
+            'model_load_ms',modelLoadMs,...
             'positions',after.actuator_positions,'limits',after.limits);
         c.on_cycle(snapshot);
         drawnow;
@@ -167,7 +175,9 @@ results=cell2table(rows(1:used,:),'VariableNames',...
     {'cycle','prediction','confidence','applied_direction','tool','reason',...
     'arguments_json','frame','inference_ms','cycle_ms',...
     'positions_before_json','positions_after_json','mean_abs_delta_counts',...
-    'expected_direction','trial_id','trial_cycle','emg_mav'});
+    'expected_direction','trial_id','trial_cycle','emg_mav',...
+    'acquisition_ms','state_ms','planner_ms','validation_ms',...
+    'send_ms','feedback_ms','model_load_ms'});
 folder=fileparts(c.output_csv);
 if ~isfolder(folder), mkdir(folder); end
 writetable(results,c.output_csv);

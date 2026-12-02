@@ -1,4 +1,4 @@
-function [confirmed,detail]=agent_confirm_live_intent(m,c,modelFile,baseline,...
+function [confirmed,detail]=agent_confirm_live_intent(m,c,modelFile,...
         expectedDirection,previousCursor)
 % Reevalua la ventana mas reciente despues de esperar a LLM Studio.
 confirmed=false;
@@ -19,11 +19,7 @@ while true
     pause(0.02);
 end
 raw=double(m.emg_log(count-c.window_samples+1:count,:));
-if ~strcmp(c.model_mode,'baseline')
-    [latestDirection,latestConfidence]=predict_direction_time_llm(raw,modelFile);
-else
-    [latestDirection,latestConfidence]=predict_direction_baseline(raw,baseline);
-end
+[latestDirection,latestConfidence]=predict_direction_time_llm(raw,modelFile);
 confirmed=latestDirection==expectedDirection && ...
     latestConfidence>=c.min_confidence;
 if ~confirmed

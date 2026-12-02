@@ -10,13 +10,7 @@ if direction==0||confidence<c.min_confidence, return; end
 if strcmp(c.planner_mode,'validated')
     call=struct('name','move_hand','arguments',struct('direction',direction,...
         'speed_fraction_per_second',c.speed_fraction_per_second));
-    if strcmp(c.model_mode,'baseline')
-        reason='Linea base + planificador validado';
-    elseif strcmp(c.model_mode,'time_llm_v1')
-        reason='Time-LLM original + planificador validado';
-    else
-        reason='Time-LLM mejorado + planificador validado';
-    end
+    reason='ATIM-v2 + planificador validado';
     return
 end
 assert(strcmp(c.planner_mode,'llm'),'Modo de planificador desconocido.');

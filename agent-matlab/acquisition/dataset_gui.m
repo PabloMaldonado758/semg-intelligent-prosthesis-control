@@ -9,7 +9,7 @@ if embedded
     fig=ancestor(parent,'figure');
     host=parent;
 else
-    fig=uifigure('Name','Captura manual sEMG Myo','Position',[60 60 1400 850],...
+    fig=uifigure('Name','Captura manual sEMG Myo','Position',[60 40 1400 930],...
         'CloseRequestFcn',@closeFigure);
     host=fig;
 end
@@ -27,23 +27,41 @@ preview=false; closing=false; countdownStart=[]; lastCount=4;
 c=[]; protocol=[]; trialIndex=1; root=''; startTic=[];
 onsetSample=NaN; switchSample=NaN; wallStart=[]; wallEnd=[]; trialEmg=[]; trialTime=[];
 manifest=[];
-uilabel(host,'Text','Captura manual de sEMG','FontSize',23,'FontWeight','bold',...
-    'FontColor',navy,...
-    'Position',[25 795 600 35]);
-uilabel(host,'Text','Cada toma: reposo y gesto  |  Inicio manual con cuenta regresiva  |  Guardar o repetir',...
-    'Position',[25 767 1345 24]);
+header=uipanel(host,'Position',[0 820 1400 110],'BorderType','none',...
+    'BackgroundColor',[1 1 1]);
+logoPath=fullfile(fileparts(fileparts(mfilename('fullpath'))),'assets',...
+    'logo-epn-alan-turing.png');
+if isfile(logoPath)
+    uiimage(header,'ImageSource',logoPath,'ScaleMethod','fit',...
+        'Position',[22 9 315 88],...
+        'AltText','Escuela Politecnica Nacional y Laboratorio Alan Turing');
+end
+uilabel(header,'Text','Captura sEMG para estudio de intencion',...
+    'FontSize',21,'FontWeight','bold','FontColor',navy,...
+    'Position',[355 51 980 38]);
+uilabel(header,'Text','MyoMex  |  8 canales  |  apertura, reposo y cierre  |  una sesion por conjunto',...
+    'FontSize',12,'FontColor',[0.65 0.31 0.02],...
+    'Position',[355 25 980 24]);
+uilabel(host,'Text','Plan de sesion y preparacion','FontSize',19,'FontWeight','bold',...
+    'FontColor',navy,'Position',[25 785 650 30]);
+uilabel(host,'Text','Elige participante y conjunto antes de conectar. Cada ensayo empieza manualmente y solo se guarda tras revisarlo.',...
+    'Position',[25 758 1345 24]);
 uilabel(host,'Text','Participante','Position',[25 722 100 25]);
 subject=uieditfield(host,'text','Value','P001','Position',[130 722 140 27]);
 uilabel(host,'Text','Brazo','Position',[300 722 55 25]);
 arm=uidropdown(host,'Items',{'right','left'},'Position',[355 722 110 27]);
-uilabel(host,'Text','Repeticiones','Position',[490 722 100 25]);
+uilabel(host,'Text','Conjunto','Position',[490 722 75 25]);
+split=uidropdown(host,'Items',{'Entrenamiento','Validacion','Prueba final'},...
+    'ItemsData',{'train','validation','test'},'Value','train',...
+    'Position',[570 722 170 27]);
+uilabel(host,'Text','Repeticiones','Position',[760 722 100 25]);
 reps=uieditfield(host,'numeric','Value',5,'Limits',[1 20],...
-    'RoundFractionalValues','on','Position',[595 722 70 27]);
-connectButton=uibutton(host,'push','Text','Conectar Myo','Position',[690 719 155 34],...
+    'RoundFractionalValues','on','Position',[855 722 65 27]);
+connectButton=uibutton(host,'push','Text','Conectar Myo','Position',[940 719 170 34],...
     'BackgroundColor',navy,'FontColor',[1 1 1],...
     'ButtonPushedFcn',@connectMyo);
 disconnectButton=uibutton(host,'push','Text','Desconectar Myo',...
-    'Position',[860 719 175 34],'Enable','off',...
+    'Position',[1125 719 190 34],'Enable','off',...
     'BackgroundColor',red,'FontColor',[1 1 1],...
     'ButtonPushedFcn',@disconnectMyo);
 instruction=uilabel(host,'Text','1. Conecta el brazalete en Myo Connect.  2. Pulsa Conectar Myo.',...
@@ -83,6 +101,9 @@ for channel=1:8
     xlim(ax,[0 1]); ylim(ax,[-1 1]); yticks(ax,[-1 0 1]); grid(ax,'on');
 end
 uilabel(host,'Text','Tomas guardadas','FontWeight','bold','Position',[1060 465 300 25]);
+planStatus=uilabel(host,'Text','Plan: 1 reposo + 20 ensayos | 0 guardados',...
+    'FontColor',navy,'FontWeight','bold','WordWrap','on',...
+    'Position',[1060 494 300 34]);
 savedTable=uitable(host,'Position',[1060 80 300 380],...
     'ColumnName',{'#','Accion','Muestras','Calidad'},...
     'ColumnWidth',{35,120,65,65},'Data',cell(0,4));
@@ -95,7 +116,8 @@ pathLabel=uilabel(host,'Text','Salida: pendiente','Position',[25 15 1345 30]);
         end
         c=dataset_config(); c.subject_id=strtrim(subject.Value);
         c.arm=arm.Value; c.repetitions=reps.Value;
-        c.session_id=char(datetime('now','Format','yyyyMMdd_HHmmss'));
+        c.dataset_split=split.Value;
+        c.session_id=[c.dataset_split '_' char(datetime('now','Format','yyyyMMdd_HHmmss_SSS'))];
         try
             assert(~isempty(regexp(c.subject_id,'^[A-Za-z0-9_-]+$','once')),...
                 'Use solo letras, numeros, guion o guion bajo en participante.');
@@ -110,12 +132,20 @@ pathLabel=uilabel(host,'Text','Salida: pendiente','Position',[25 15 1345 30]);
             trialIndex=1; savedTable.Data=cell(0,4);
             root=fullfile(c.output_root,c.subject_id,c.session_id);
             if ~isfolder(root), mkdir(root); end
+            sessionInfo=struct('subject_id',c.subject_id,'session_id',c.session_id,...
+                'dataset_split',c.dataset_split,'arm',c.arm,...
+                'repetitions',c.repetitions,'planned_trials',height(protocol),...
+                'sample_rate_hz',200,'label_source','human_instruction',...
+                'encoder_available',false);
+            writelines(jsonencode(sessionInfo),fullfile(root,'session_info.json'));
             pathLabel.Text=['Salida: ' root];
             uiTimer=timer('ExecutionMode','fixedSpacing','Period',0.1,...
                 'TimerFcn',@tick);
             connectButton.Enable='off'; subject.Editable='off';
             disconnectButton.Enable='on';
-            arm.Enable='off'; reps.Editable='off';
+            arm.Enable='off'; split.Enable='off'; reps.Editable='off';
+            planStatus.Text=sprintf('%s | %s | 0 de %d tomas guardadas',...
+                c.subject_id,c.dataset_split,height(protocol));
             showTrial();
         catch err
             if ~isempty(mm) && isvalid(mm)
@@ -147,7 +177,7 @@ pathLabel=uilabel(host,'Text','Salida: pendiente','Position',[25 15 1345 30]);
         startButton.Enable='off'; stopButton.Enable='off';
         repeatButton.Enable='off'; saveButton.Enable='off';
         connectButton.Enable='on'; disconnectButton.Enable='off';
-        subject.Editable='on'; arm.Enable='on'; reps.Editable='on';
+        subject.Editable='on'; arm.Enable='on'; split.Enable='on'; reps.Editable='on';
         instruction.Text='Myo desconectado. Puedes conectarlo para una sesion nueva.';
         phaseLabel.Text='Las tomas guardadas permanecen en disco.';
         timelineLabel.Text='Sin conexion. No se esta grabando.';
@@ -161,6 +191,8 @@ pathLabel=uilabel(host,'Text','Salida: pendiente','Position',[25 15 1345 30]);
             startButton.Enable='off'; repeatButton.Enable='off';
             saveButton.Enable='off'; return;
         end
+        planStatus.Text=sprintf('%s | %s | %d de %d tomas guardadas',...
+            c.subject_id,c.dataset_split,trialIndex-1,height(protocol));
         pattern=char(protocol.pattern(trialIndex));
         instruction.Text=cue(pattern,false);
         if strcmp(pattern,'relax')
@@ -372,6 +404,8 @@ pathLabel=uilabel(host,'Text','Salida: pendiente','Position',[25 15 1345 30]);
             if row.usable, quality='OK'; else, quality='Revisar'; end
             old(end+1,:)={trialIndex,trialName(char(p.pattern)),row.samples,quality};
             savedTable.Data=old;
+            planStatus.Text=sprintf('%s | %s | %d de %d tomas guardadas',...
+                c.subject_id,c.dataset_split,trialIndex,height(protocol));
             preview=false; trialEmg=[]; trialTime=[];
             trialIndex=trialIndex+1;
             showTrial();
@@ -419,7 +453,7 @@ pathLabel=uilabel(host,'Text','Salida: pendiente','Position',[25 15 1345 30]);
         repeatButton.Enable='off'; saveButton.Enable='off';
         connectButton.Enable='on';
         disconnectButton.Enable='off';
-        subject.Editable='on'; arm.Enable='on'; reps.Editable='on';
+        subject.Editable='on'; arm.Enable='on'; split.Enable='on'; reps.Editable='on';
         instruction.Text='Myo desconectado. Revisa Myo Connect y pulsa Conectar Myo.';
         phaseLabel.Text='La toma actual se descarto. Los ensayos ya guardados siguen en disco.';
         timelineLabel.Text='Sin conexion. No se esta grabando.';

@@ -11,13 +11,9 @@ c.source = 'csv';                 % csv | myo_mex
 base = fileparts(mfilename('fullpath'));
 c.csv_file = fullfile(base,'dataset','P001','20261028_125439',...
     'trial_021_open_then_close.csv');
-c.model_mode = 'time_llm';       % time_llm | time_llm_v1 | baseline
+c.model_mode = 'time_llm';       % ATIM-v2: unico modelo activo
 c.model_file = fullfile(base,'dataset','P001','20261028_125439',...
     'analysis','time_llm_direction_v2.pt');
-c.model_file_v1 = fullfile(base,'dataset','P001','20261028_125439',...
-    'analysis','time_llm_direction.pt');
-c.baseline_file = fullfile(base,'dataset','P001','20261028_125439',...
-    'analysis','baseline_model.mat');
 c.planner_mode = 'validated';    % validated | llm (LM Studio compatible)
 c.llm_url = 'http://127.0.0.1:1234/v1/chat/completions';
 c.llm_provider = 'lmstudio';

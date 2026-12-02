@@ -2,6 +2,7 @@ function c = dataset_config()
 % Configuracion de una sesion de adquisicion etiquetada.
 root = fileparts(fileparts(mfilename('fullpath')));
 c.subject_id = 'P001';          % seudonimo, no nombre personal
+c.dataset_split = 'train';     % train | validation | test; una sesion por conjunto
 c.session_id = char(datetime('now','Format','yyyyMMdd_HHmmss'));
 c.repetitions = 5;
 c.relax_duration_s = 5;

@@ -8,6 +8,10 @@
 /tmp/
 /MathWorks/
 /github/
+/consentimientos/
+/formularios_privados/
+/participantes_privados/
+/videos/
 .venv*/
 **/__pycache__/
 **/.pytest_cache/

@@ -1,5 +1,5 @@
 function fig=start_integrated_gui()
-% Interfaz central del agente Time-LLM, servidor remoto y captura Myo.
+% Interfaz central del agente Time-LLM. La captura tiene programa propio.
 base=fileparts(mfilename('fullpath'));
 addpath(base,fullfile(base,'acquisition'),fullfile(base,'analysis'));
 old=findall(groot,'Type','figure','Name','Agente integrado | Protesis de mano');
@@ -31,9 +31,9 @@ end
 titleBox=uigridlayout(header,[2 1],'RowHeight',{34,24},...
     'Padding',[0 8 0 0],'BackgroundColor',[1 1 1]);
 titleBox.Layout.Column=2;
-ttl=uilabel(titleBox,'Text','Agente inteligente para protesis de mano',...
+ttl=uilabel(titleBox,'Text','Control mioelectrico de protesis de mano',...
     'FontSize',18,'FontWeight','bold','FontColor',navy); ttl.Layout.Row=1;
-sub=uilabel(titleBox,'Text','MyoMex  |  Time-LLM  |  Tool calling  |  Encoders',...
+sub=uilabel(titleBox,'Text','ATIM-v2  |  MyoMex  |  Planificacion y feedback',...
     'FontSize',11,'FontColor',[0.65 0.31 0.02]); sub.Layout.Row=2;
 headBox=uigridlayout(header,[5 1],'RowHeight',{22,13,13,13,13},...
     'Padding',[0 0 0 0],'RowSpacing',0,'BackgroundColor',[1 1 1]);
@@ -56,15 +56,15 @@ tabs=uitabgroup(root,'SelectionChangedFcn',@onTabChanged); tabs.Layout.Row=2;
 controlTab=uitab(tabs,'Title','◉  Control del agente');
 serverTab=uitab(tabs,'Title','⌁  Servidor y contexto');
 signalTab=uitab(tabs,'Title','∿  Señales sEMG');
-captureTab=uitab(tabs,'Title','●  Captura sEMG');
 historyTab=uitab(tabs,'Title','▤  Historial');
+performanceTab=uitab(tabs,'Title','◷  Rendimiento');
 
 % Control del agente
 dash=uigridlayout(controlTab,[5 1],...
     'RowHeight',{84,72,100,'1x',44},'Padding',[16 16 16 16],...
     'RowSpacing',12,'BackgroundColor',bg);
 inputs=uigridlayout(dash,[2 7],...
-    'RowHeight',{23,38},'ColumnWidth',{135,140,145,140,125,140,'1x'},...
+    'RowHeight',{23,38},'ColumnWidth',{135,190,145,140,125,140,'1x'},...
     'Padding',[12 6 12 6],'BackgroundColor',[1 1 1]);
 inputs.Layout.Row=1;
 labels={'Fuente sEMG','Modelo de intencion','Planificador','Destino','Ciclos','Confianza minima','CSV o carpeta de sesion'};
@@ -75,9 +75,10 @@ end
 source=uidropdown(inputs,'Items',{'CSV o sesion grabada','MyoMex en vivo'},...
     'ItemsData',{'csv','myo_mex'},'Value',c0.source,...
     'ValueChangedFcn',@onSourceChanged); place(source,2,1);
-model=uidropdown(inputs,'Items',{'Time-LLM mejorado','Time-LLM original','Linea base'},...
-    'ItemsData',{'time_llm','time_llm_v1','baseline'},...
-    'Value',c0.model_mode); place(model,2,2);
+modelName=uilabel(inputs,'Text','ATIM-v2 (Time-LLM sEMG)',...
+    'FontWeight','bold','FontColor',navy,'Tooltip',...
+    'Adaptador temporal de intencion mioelectrica, version 2. Unico modelo activo.');
+place(modelName,2,2);
 planner=uidropdown(inputs,'Items',{'Validado','LLM remoto'},...
     'ItemsData',{'validated','llm'},'Value',c0.planner_mode,...
     'ValueChangedFcn',@onPlannerChanged); place(planner,2,3);
@@ -281,10 +282,6 @@ ylabel(aggregateAxes,'RMS medio');
 xlim(aggregateAxes,[-5 0]); ylim(aggregateAxes,[0 1]);
 grid(aggregateAxes,'on');
 
-% Captura: reutiliza el flujo manual existente dentro de una pestaña.
-captureTab.Scrollable='on';
-[~,captureCleanup,captureConnected]=dataset_gui(captureTab);
-
 % Historial de la sesion de control
 hist=uigridlayout(historyTab,[3 1],'RowHeight',{55,'1x',40},...
     'Padding',[18 18 18 18],'RowSpacing',10,'BackgroundColor',bg);
@@ -302,6 +299,20 @@ historyTable=uitable(hist,'ColumnName',{'Ensayo','Ciclo','Intencion','Conf.','He
 historyTable.Layout.Row=2;
 logPath=uilabel(hist,'Text',['Salida: ' c0.output_csv],...
     'FontColor',navy); logPath.Layout.Row=3;
+perf=uigridlayout(performanceTab,[3 1],...
+    'RowHeight',{44,60,'1x'},'Padding',[18 18 18 18],...
+    'RowSpacing',10,'BackgroundColor',bg);
+perfTitle=uilabel(perf,'Text','Tiempos de cada etapa del ciclo',...
+    'FontSize',20,'FontWeight','bold','FontColor',navy);
+perfTitle.Layout.Row=1;
+timingSummary=uilabel(perf,'Text','Inicie el agente para medir adquisicion, inferencia, planificacion y envio.',...
+    'FontSize',13,'FontColor',navy,'WordWrap','on');
+timingSummary.Layout.Row=2;
+timingTable=uitable(perf,...
+    'ColumnName',{'Ciclo','Adq. ms','Carga ms','Infer. ms','Estado ms','Plan ms',...
+    'Valid. ms','Envio ms','Feedback ms','Total ms'},...
+    'ColumnWidth',{65,95,95,95,100,95,95,95,100,95},'Data',cell(0,10));
+timingTable.Layout.Row=3;
 queueModels();
 onTestSim([],[]);
 
@@ -311,11 +322,6 @@ onTestSim([],[]);
         if myoValidationBusy, status.Text='Espere a que termine Validar Myo.'; return; end
         if usbBusy, showUsbStatus('Espere a que termine la operacion USB antes de iniciar el agente.'); return; end
         c=readUiConfig();
-        if strcmp(c.source,'myo_mex') && captureConnected()
-            tabs.SelectedTab=captureTab;
-            status.Text='Desconecta Myo en Captura antes de iniciar control en vivo.';
-            return
-        end
         running=true; stopRequested=false;
         activeOutputPath=c.output_csv;
         moveCount=0; holdCount=0;
@@ -329,6 +335,7 @@ onTestSim([],[]);
         maxClosure.Editable='off'; speedPercent.Editable='off';
         voteCount.Editable='off';
         hardwareMode.Enable='off'; hardwareUrl.Editable='off'; hardwareEnabled.Enable='off';
+        source.Enable='off'; planner.Enable='off'; target.Enable='off';
         usbProbe.Enable='off'; usbZero.Enable='off'; usbClear.Enable='off';
         for fingerKey='ABCDEF', fingerChecks.(fingerKey).Enable='off'; end
         startButton.Enable='off'; stopButton.Enable='on';
@@ -337,6 +344,8 @@ onTestSim([],[]);
         headStatus.Text='● Agente en ejecucion';
         status.Text='Iniciando fuente, modelo y telemetria...';
         decisionTable.Data=cell(0,8); historyTable.Data=cell(0,9);
+        timingTable.Data=cell(0,10);
+        timingSummary.Text='Preparando modelo y telemetria...';
         try
             activeSession=agent_control_session(c);
             updateMyoIndicator();
@@ -392,6 +401,7 @@ onTestSim([],[]);
         maxClosure.Editable='on'; speedPercent.Editable='on';
         voteCount.Editable='on';
         hardwareMode.Enable='on'; hardwareUrl.Editable='on'; hardwareEnabled.Enable='on';
+        source.Enable='on'; planner.Enable='on'; target.Enable='on';
         usbProbe.Enable='on'; usbZero.Enable='on'; usbClear.Enable='on';
         for fingerKey='ABCDF', fingerChecks.(fingerKey).Enable='on'; end
         headStatus.Text='● Agente detenido';
@@ -422,7 +432,7 @@ onTestSim([],[]);
             end
             logPath.Text=['Salida: ' activeOutputPath];
         end
-        if closing, captureCleanup(); delete(fig); end
+        if closing, delete(fig); end
     end
 
     function onCycle(s)
@@ -454,7 +464,22 @@ onTestSim([],[]);
         history=historyTable.Data;
         history(end+1,:)={s.trial_id,s.cycle,intent,round(s.confidence,2),...
             s.tool,s.reason,s.frame,round(s.inference_ms),round(s.cycle_ms)};
+        if size(history,1)>200, history=history(end-199:end,:); end
         historyTable.Data=history;
+        if isfield(s,'acquisition_ms')
+            timing={s.cycle,round(s.acquisition_ms,1),round(s.model_load_ms,1),...
+                round(s.inference_ms,1),...
+                round(s.state_ms,1),round(s.planner_ms,1),...
+                round(s.validation_ms,1),round(s.send_ms,1),...
+                round(s.feedback_ms,1),round(s.cycle_ms,1)};
+            recent=timingTable.Data; recent(end+1,:)=timing;
+            if size(recent,1)>100, recent=recent(end-99:end,:); end
+            timingTable.Data=recent;
+            timingSummary.Text=sprintf(['Ultimo ciclo %d: adquisicion %.0f ms, inferencia %.0f ms, ' ...
+                'estado %.0f ms, planificacion %.0f ms, envio %.0f ms; total %.0f ms.'],...
+                s.cycle,s.acquisition_ms,s.inference_ms,s.state_ms,...
+                s.planner_ms,s.send_ms,s.cycle_ms);
+        end
         letters='ABCDEF'; values=zeros(1,6);
         for axisIndex=1:6
             key=letters(axisIndex); lim=s.limits.(key);
@@ -509,7 +534,7 @@ onTestSim([],[]);
 
     function c=readUiConfig()
         c=time_llm_config();
-        c.source=source.Value; c.model_mode=model.Value;
+        c.source=source.Value; c.model_mode='time_llm';
         c.planner_mode=planner.Value; c.target=target.Value;
         c.max_cycles=cycles.Value; c.min_confidence=threshold.Value;
         c.max_closure_percent=maxClosure.Value;
@@ -778,7 +803,7 @@ onTestSim([],[]);
     end
 
     function updateMyoIndicator()
-        myoActive=captureConnected();
+        myoActive=false;
         if running && ~isempty(activeSession)
             myoActive=myoActive || activeSession.myo_status();
         end
@@ -790,10 +815,6 @@ onTestSim([],[]);
 
     function onValidateMyo(~,~)
         if running||myoValidationBusy, return; end
-        if captureConnected()
-            status.Text='Myo esta ocupado en Captura. Desconectelo alli antes de validar una sesion independiente.';
-            return
-        end
         myoValidationBusy=true; validateMyoButton.Enable='off'; startButton.Enable='off';
         myoValidationText='Validando'; updateMyoIndicator();
         status.Text='Validando Myo: comprobando llegada de muestras sEMG. No se enviaran ordenes a la protesis.';
@@ -883,9 +904,23 @@ onTestSim([],[]);
         if ismember('trial_id',t.Properties.VariableNames)
             trialNames=cellstr(t.trial_id);
         end
-        historyTable.Data=[trialNames,num2cell(t.cycle),names,...
-            num2cell(t.confidence),cellstr(t.tool),cellstr(t.reason),...
-            cellstr(t.frame),num2cell(t.inference_ms),num2cell(t.cycle_ms)];
+        recentRows=max(1,height(t)-199):height(t);
+        historyTable.Data=[trialNames(recentRows),num2cell(t.cycle(recentRows)),...
+            names(recentRows),num2cell(t.confidence(recentRows)),...
+            cellstr(t.tool(recentRows)),cellstr(t.reason(recentRows)),...
+            cellstr(t.frame(recentRows)),num2cell(t.inference_ms(recentRows)),...
+            num2cell(t.cycle_ms(recentRows))];
+        timingColumns={'acquisition_ms','model_load_ms','inference_ms',...
+            'state_ms','planner_ms','validation_ms','send_ms','feedback_ms','cycle_ms'};
+        if all(ismember(timingColumns,t.Properties.VariableNames))
+            startRow=max(1,height(t)-99);
+            timingTable.Data=[num2cell(t.cycle(startRow:end)),...
+                num2cell(t{startRow:end,timingColumns})];
+            timingSummary.Text=sprintf('Registro cargado: %d ciclos con tiempos por etapa.',height(t));
+        else
+            timingTable.Data=cell(0,10);
+            timingSummary.Text='El registro anterior no contiene tiempos por etapa.';
+        end
         logPath.Text=['Salida: ' p];
     end
 
@@ -933,7 +968,6 @@ onTestSim([],[]);
             closing=true; onStop([],[]);
             return
         end
-        captureCleanup();
         delete(fig);
     end
 end

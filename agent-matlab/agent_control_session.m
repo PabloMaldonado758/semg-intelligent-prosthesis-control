@@ -4,27 +4,21 @@ base=fileparts(mfilename('fullpath'));
 addpath(base,fullfile(base,'analysis'),fullfile(base,'acquisition'));
 assert(ismember(c.target,{'simulator','hardware'}),'Destino desconocido.');
 assert(ismember(c.source,{'csv','myo_mex'}),'Fuente desconocida.');
-assert(ismember(c.model_mode,{'time_llm','time_llm_v1','baseline'}),'Modelo desconocido.');
+assert(strcmp(c.model_mode,'time_llm'),'Solo ATIM-v2 esta disponible.');
 if strcmp(c.target,'hardware')
     agent_hardware_preflight(c);
 end
-baseline=[]; mm=[]; m=[]; trials=[]; cursor=0;
+mm=[]; m=[]; trials=[]; cursor=0;
 modelFile=c.model_file;
-if strcmp(c.model_mode,'time_llm_v1'), modelFile=c.model_file_v1; end
-if ~strcmp(c.model_mode,'baseline')
-    assert(isfile(modelFile),'Falta checkpoint Time-LLM.');
-else
-    assert(isfile(c.baseline_file),'Falta modelo de referencia.');
-    baseline=load(c.baseline_file);
-end
+assert(isfile(modelFile),'Falta checkpoint ATIM-v2: %s',modelFile);
 try
     usb=strcmp(c.target,'hardware') && strcmp(c.hardware_mode,'serial');
-    if usb && ~strcmp(c.model_mode,'baseline')
+    if usb
         predict_direction_time_llm(zeros(c.window_samples,8),modelFile);
         [~,~,warmMs]=predict_direction_time_llm(zeros(c.window_samples,8),modelFile);
         budgetMs=800*min(c.max_decision_age_s,0.5);
         assert(warmMs<=budgetMs,...
-            'Inferencia USB lenta (%.0f ms; presupuesto %.0f ms). Use linea base o revise rendimiento.',...
+            'Inferencia USB lenta (%.0f ms; presupuesto %.0f ms). Revise rendimiento.',...
             warmMs,budgetMs);
     end
     if strcmp(c.source,'csv')
@@ -45,7 +39,7 @@ catch err
     release_myo();
     rethrow(err);
 end
-rows=cell(min(total,1000),22); used=0; pending=0; votes=0;
+rows=cell(min(total,1000),29); used=0; pending=0; votes=0;
 trialIndex=1; trialCycle=0; finished=false; result=[];
 lastDataTick=tic;
 remoteFuture=[]; remoteCycle=[]; remoteRetryClock=[]; remoteObservedCursor=0;
@@ -70,6 +64,7 @@ session=struct('step',@step,'finish',@finish,'total_cycles',total,...
                     cancel(remoteFuture); remoteFuture=[];
                     cycle=remoteCycle; remoteCycle=[]; remoteRetryClock=tic;
                     cycle.llm_metrics.total_ms=1000*toc(cycle.clock);
+                    cycle.plannerMs=1000*toc(cycle.plannerClock);
                     hold=struct('name','hold_position','arguments',struct());
                     [snapshot,done]=complete_cycle(cycle,hold,'LLM excedio plazo; respuesta descartada, sin cola adicional');
                     return
@@ -83,6 +78,7 @@ session=struct('step',@step,'finish',@finish,'total_cycles',total,...
                             cancel(remoteFuture); remoteFuture=[];
                             cycle=remoteCycle; remoteCycle=[]; remoteRetryClock=tic;
                             cycle.llm_metrics.total_ms=1000*toc(cycle.clock);
+                            cycle.plannerMs=1000*toc(cycle.plannerClock);
                             pending=0; votes=0;
                             hold=struct('name','hold_position','arguments',struct());
                             [snapshot,done]=complete_cycle(cycle,hold,['Intencion cambio durante consulta LLM: ' detail]);
@@ -96,10 +92,12 @@ session=struct('step',@step,'finish',@finish,'total_cycles',total,...
             remoteFuture=[]; remoteCycle=[];
             try
                 [call,reason,cycle.llm_metrics]=fetchOutputs(future);
+                cycle.plannerMs=1000*toc(cycle.plannerClock);
                 if contains(reason,'no disponible')||contains(reason,'invalida'), remoteRetryClock=tic; end
             catch err
                 remoteRetryClock=tic;
                 cycle.llm_metrics.total_ms=1000*toc(cycle.clock);
+                cycle.plannerMs=1000*toc(cycle.plannerClock);
                 call=struct('name','hold_position','arguments',struct());
                 reason=['LLM no disponible: ' err.message];
             end
@@ -142,15 +140,12 @@ session=struct('step',@step,'finish',@finish,'total_cycles',total,...
         end
         assert(size(raw,1)==c.window_samples && size(raw,2)==8,...
             'Ventana sEMG invalida.');
+        acquisitionMs=1000*toc(cycleClock);
         emgMav=mean(abs(raw(:)));
-        if ~strcmp(c.model_mode,'baseline')
-            [direction,confidence,inferenceMs]=predict_direction_time_llm(raw,modelFile);
-        else
-            inferClock=tic;
-            [direction,confidence]=predict_direction_baseline(raw,baseline);
-            inferenceMs=1000*toc(inferClock);
-        end
+        [direction,confidence,inferenceMs,modelLoadMs]=predict_direction_time_llm(raw,modelFile);
+        stateClock=tic;
         state=agent_read_state(c); assert_state(state);
+        stateMs=1000*toc(stateClock);
         candidate=direction;
         if confidence<c.min_confidence, candidate=0; end
         if candidate==pending, votes=votes+1;
@@ -161,7 +156,9 @@ session=struct('step',@step,'finish',@finish,'total_cycles',total,...
             'confidence',confidence,'inferenceMs',inferenceMs,'state',state,...
             'applied',applied,'expectedDirection',expectedDirection,...
             'trialId',trialId,'trialCycle',trialCycle,'emgMav',emgMav,...
-            'cursor',cursor,'votes',votes,'llm_metrics',empty_llm_metrics());
+            'cursor',cursor,'votes',votes,'llm_metrics',empty_llm_metrics(),...
+            'acquisitionMs',acquisitionMs,'stateMs',stateMs,'plannerMs',0,...
+            'modelLoadMs',modelLoadMs);
         if strcmp(c.planner_mode,'llm') && applied~=0
             if ~isempty(remoteRetryClock)&&toc(remoteRetryClock)<max(c.llm_timeout_s,c.llm_retry_cooldown_s)
                 hold=struct('name','hold_position','arguments',struct());
@@ -169,13 +166,16 @@ session=struct('step',@step,'finish',@finish,'total_cycles',total,...
                 return
             end
             if usb, agent_send_frame('S',c); end % no dejar un objetivo previo mientras espera al LLM
+            cycle.plannerClock=tic;
             remoteCycle=cycle;
             remoteObservedCursor=cursor;
             remoteFuture=parfeval(backgroundPool,@agent_select_tool,3,...
                 applied,confidence,state,c);
             return
         end
+        plannerClock=tic;
         [call,reason,cycle.llm_metrics]=agent_select_tool(applied,confidence,state,c);
+        cycle.plannerMs=1000*toc(plannerClock);
         [snapshot,done]=complete_cycle(cycle,call,reason);
     end
 
@@ -206,15 +206,20 @@ session=struct('step',@step,'finish',@finish,'total_cycles',total,...
         end
         if strcmp(c.source,'myo_mex') && strcmp(c.planner_mode,'llm') && ...
                 strcmp(call.name,'move_hand')
+            confirmationClock=tic;
             [currentIntent,detail]=confirm_latest_intent(applied,cycle.cursor);
+            cycle.plannerMs=cycle.plannerMs+1000*toc(confirmationClock);
             if ~currentIntent
                 call=struct('name','hold_position','arguments',struct());
                 reason=['LLM respondio, pero ' detail];
             end
         end
         if strcmp(c.planner_mode,'llm') && strcmp(call.name,'move_hand')
+            stateClock=tic;
             state=agent_read_state(c); assert_state(state);
+            cycle.stateMs=cycle.stateMs+1000*toc(stateClock);
         end
+        validationClock=tic;
         try
             [frame,arguments]=agent_validate_tool(call,state,c);
             if usb, frame=agent_usb_filter_frame(frame,c); end
@@ -223,6 +228,7 @@ session=struct('step',@step,'finish',@finish,'total_cycles',total,...
             call=struct('name','hold_position','arguments',struct());
             frame='S'; arguments=struct();
         end
+        validationMs=1000*toc(validationClock);
         if strcmp(call.name,'move_hand') && strcmp(frame,'S')
             call=struct('name','hold_position','arguments',struct());
             arguments=struct(); applied=0;
@@ -232,10 +238,14 @@ session=struct('step',@step,'finish',@finish,'total_cycles',total,...
                 reason='Tope de cierre configurado o limite fisico alcanzado';
             end
         end
+        sendClock=tic;
         agent_send_frame(frame,c);
+        sendMs=1000*toc(sendClock);
+        feedbackClock=tic;
         after=agent_read_state(c); assert_state(after);
+        feedbackMs=1000*toc(feedbackClock);
         used=used+1;
-        if used>size(rows,1), rows=[rows;cell(min(1000,total-used+1),22)]; end %#ok<AGROW>
+        if used>size(rows,1), rows=[rows;cell(min(1000,total-used+1),29)]; end %#ok<AGROW>
         beforeCounts=position_vector(state);
         afterCounts=position_vector(after);
         rows(used,:)={used,direction,confidence,applied,string(call.name),...
@@ -247,13 +257,19 @@ session=struct('step',@step,'finish',@finish,'total_cycles',total,...
             string(trialId),trialCycle,emgMav,...
             cycle.llm_metrics.total_ms,cycle.llm_metrics.http_ms,...
             cycle.llm_metrics.payload_bytes,cycle.llm_metrics.prompt_tokens,...
-            cycle.llm_metrics.completion_tokens};
+            cycle.llm_metrics.completion_tokens,...
+            cycle.acquisitionMs,cycle.stateMs,cycle.plannerMs,...
+            validationMs,sendMs,feedbackMs,cycle.modelLoadMs};
         snapshot=struct('cycle',used,'prediction',direction,...
             'expected_direction',expectedDirection,'trial_id',trialId,...
             'trial_cycle',trialCycle,'emg_mav',emgMav,'raw',raw,...
             'confidence',confidence,'tool',call.name,'reason',reason,...
             'frame',frame,'inference_ms',inferenceMs,...
             'cycle_ms',1000*toc(cycleClock),'llm_ms',cycle.llm_metrics.total_ms,...
+            'acquisition_ms',cycle.acquisitionMs,'state_ms',cycle.stateMs,...
+            'planner_ms',cycle.plannerMs,'validation_ms',validationMs,...
+            'send_ms',sendMs,'feedback_ms',feedbackMs,...
+            'model_load_ms',cycle.modelLoadMs,...
             'positions',after.actuator_positions,'limits',after.limits);
         done=used>=total;
         idleClock=tic;
@@ -270,11 +286,7 @@ session=struct('step',@step,'finish',@finish,'total_cycles',total,...
                 max(0,count-previousCursor),c.window_samples); return
         end
         latest=double(m.emg_log(count-c.window_samples+1:count,:));
-        if strcmp(c.model_mode,'baseline')
-            [actual,certainty]=predict_direction_baseline(latest,baseline);
-        else
-            [actual,certainty]=predict_direction_time_llm(latest,modelFile);
-        end
+        [actual,certainty]=predict_direction_time_llm(latest,modelFile);
         confirmed=actual==expected && certainty>=c.min_confidence;
         if confirmed, detail='intencion confirmada';
         else
@@ -301,7 +313,9 @@ session=struct('step',@step,'finish',@finish,'total_cycles',total,...
             'cycle_ms','positions_before_json','positions_after_json',...
             'mean_abs_delta_counts','expected_direction','trial_id',...
             'trial_cycle','emg_mav','llm_ms','llm_http_ms','llm_payload_bytes',...
-            'llm_prompt_tokens','llm_completion_tokens'});
+            'llm_prompt_tokens','llm_completion_tokens',...
+            'acquisition_ms','state_ms','planner_ms','validation_ms',...
+            'send_ms','feedback_ms','model_load_ms'});
         folder=fileparts(c.output_csv);
         if ~isfolder(folder), mkdir(folder); end
         writetable(result,c.output_csv);

@@ -18,6 +18,6 @@ La prueba incluye la segunda mitad del ensayo inicial de reposo, mientras la pri
 - Checkpoint: `dataset/P001/20261028_125439/analysis/time_llm_direction_v2.pt`.
 - Metricas y predicciones: `time_llm_v2_metrics.json` y `time_llm_v2_predictions.csv` en la misma carpeta.
 - Evaluacion de confianza y votos: `python/evaluate_v2_policy.py`.
-- La GUI ofrece **Time-LLM mejorado**, **Time-LLM original** y **Linea base** para comparacion; el mejorado es el predeterminado. El modelo antiguo permanece disponible sin sobrescribir su checkpoint.
+- El modelo en ejecución se denomina **ATIM-v2** (Adaptador Time-LLM para Intención Mioeléctrica, versión 2). Las cifras comparativas anteriores se conservan como resultado histórico de la evaluación, pero los otros dos modelos no se ofrecen en el agente.
 
 Desde la carpeta del proyecto, con el entorno Python local y `HF_HOME` apuntando a `models/hf_cache`, se puede repetir el entrenamiento pasando la carpeta de sesion como unico argumento al script.
