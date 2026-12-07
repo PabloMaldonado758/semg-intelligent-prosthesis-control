@@ -1,7 +1,7 @@
 """Train a feature-augmented Time-LLM with repetition 4 for validation.
 
 Repetition 5 is evaluated once after the epoch count has been chosen.
-The existing checkpoint remains untouched.
+Writes analysis/time_llm_direction.pt (overwrites the current checkpoint).
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ import torch
 from torch import nn
 
 from time_llm_direction import (
-    BACKBONE, CLASS_VALUES, DirectionTimeLLMV2, load_windows,
+    BACKBONE, CLASS_VALUES, DirectionTimeLLM, load_windows,
 )
 
 
@@ -105,7 +105,7 @@ def main(session: Path):
     validation = np.flatnonzero(repetitions == 4)
     standardized, _, _ = normalize(raw, train_select)
     started = time.perf_counter()
-    model = DirectionTimeLLMV2()
+    model = DirectionTimeLLM()
     best_epoch, val_score = train_epochs(
         model, standardized, labels, train_select, 16, validation,
     )
@@ -116,7 +116,7 @@ def main(session: Path):
     train_final = ((repetitions >= 1) & (repetitions <= 4))
     train_final[calibration[:midpoint]] = True
     standardized, mean, scale = normalize(raw, train_final)
-    final = DirectionTimeLLMV2()
+    final = DirectionTimeLLM()
     train_epochs(final, standardized, labels, train_final, best_epoch)
     test_select = ((repetitions == 5))
     test_select[calibration[midpoint:]] = True
@@ -124,7 +124,6 @@ def main(session: Path):
     metrics, predicted = scores(final, standardized, labels, test_indices)
     metrics.update({
         "architecture": "Time-LLM frozen DistilGPT-2 + direct sEMG feature branch",
-        "architecture_version": 2,
         "train_windows": int(train_final.sum()),
         "validation_windows": len(validation),
         "test_windows": len(test_indices),
@@ -135,16 +134,15 @@ def main(session: Path):
     })
     out = session / "analysis"
     out.mkdir(exist_ok=True)
-    checkpoint = out / "time_llm_direction_v2.pt"
+    checkpoint = out / "time_llm_direction.pt"
     torch.save({
         "state_dict": final.state_dict(), "mean": mean, "scale": scale,
         "backbone": BACKBONE, "layers": final.layers,
-        "architecture_version": 2,
     }, checkpoint)
-    (out / "time_llm_v2_metrics.json").write_text(
+    (out / "time_llm_metrics.json").write_text(
         json.dumps(metrics, indent=2), encoding="utf-8",
     )
-    with (out / "time_llm_v2_predictions.csv").open("w", newline="", encoding="utf-8") as stream:
+    with (out / "time_llm_predictions.csv").open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
         writer.writerow(["trial_id", "repetition", "truth", "prediction"])
         for index, guess in zip(test_indices, predicted):

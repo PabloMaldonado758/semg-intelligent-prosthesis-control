@@ -5,10 +5,26 @@ La primera etapa registra solo sEMG con [MyoMex](https://github.com/mark-toma/My
 ## Protocolo
 
 - `relax`: 5 s al inicio para calibrar el reposo muscular.
-- `open`: 2 s de reposo, luego 2 s para abrir.
-- `close`: 2 s de reposo, luego 2 s para cerrar.
-- `close_then_open`: 2 s de reposo, 1.5 s para cerrar y 1.5 s para abrir.
-- `open_then_close`: 2 s de reposo, 1.5 s para abrir y 1.5 s para cerrar.
+- `open`: 2 s de reposo, luego 3 s abriendo y manteniendo la mano abierta.
+- `close`: 2 s de reposo, luego 3 s cerrando y manteniendo la mano cerrada.
+- `close_then_open`: 2 s de reposo, 2 s para cerrar y 2 s para abrir.
+- `open_then_close`: 2 s de reposo, 2 s para abrir y 2 s para cerrar.
+
+Los gestos duran 3 s (antes 2 s) para registrar contracciones sostenidas como las del uso en vivo. Las duraciones están en `dataset_config.m` y la interfaz las muestra en cada consigna. P001 (28-10-2026) se capturó con 2 s y 1,5 s.
+
+## Interfaz
+
+La ventana se organiza en tarjetas: **1 Sesión y participante** (datos y conexión), **2 Consigna del ensayo** (instrucción, chip de fase, barra de tiempo y botones), **Gesto a realizar** (animación), **3 Señales sEMG en vivo** (8 canales) y **4 Progreso de la sesión** (tomas guardadas, OK, débiles, minutos restantes y lista de últimas tomas). El encabezado muestra si el Myo está conectado.
+
+## Captura con varios participantes
+
+1. **Antes de la primera persona:** consentimiento informado firmado y archivado fuera del repositorio; tabla código ↔ nombre también fuera. Consulte si la institución exige aval de un comité de ética.
+2. **Colocación igual para todos:** parte más gruesa del antebrazo, logo/LED en la cara externa (dorsal) alineado con el dedo medio, piel limpia y seca, 2–5 min de calentamiento con el brazalete puesto. Postura: brazo junto al cuerpo, codo a 90°, pulgar hacia arriba y reposo con los dedos ligeramente flexionados.
+3. Al pulsar **Conectar Myo** se abre la **ficha del participante**: código (se sugiere el siguiente `P###` libre), brazo, mano dominante, rango de edad, sexo, perímetro del antebrazo, distancia del codo al Myo, calentamiento, fatiga inicial y notas sin datos personales. La colocación del Myo (cara externa, logo alineado con el dedo medio) y la postura (brazo junto al cuerpo, codo a 90°, pulgar hacia arriba) son fijas: la ficha las muestra y se guardan igual para todos. Para continuar hay que marcar el consentimiento y la verificación de colocación y postura. La ficha se guarda en `session_info.json` y en el índice `dataset/participantes.csv`.
+4. Al revisar cada toma la interfaz muestra la **relación de activación** (RMS del gesto / RMS del reposo previo, sin los primeros 0,3 s de reacción). Por debajo de `min_activation_ratio` (1,5×) avisa **GESTO DÉBIL** y recomienda repetir. El valor queda en el JSON (`qc.activation_ratio`, `qc.weak_gesture`) y en el manifiesto (`activation_ratio`, `weak_gesture`); la tabla de tomas muestra `OK`, `Debil` o `Revisar`.
+5. **Animación del gesto:** la tarjeta *Gesto a realizar* muestra un GIF de la postura de captura: vista lateral, brazo junto al cuerpo, codo a 90°, dorso de la mano visible y Myo con el logo hacia afuera, alineado con el dedo medio. El GIF indica la fase y el tiempo restante. Se reinicia al comenzar la grabación y dura lo mismo que la toma. Los GIF y su generador están en `agent-matlab/assets/gestos/`.
+6. Entre bloques de repetición la consigna pide un **descanso de ~30 s** (`block_rest_s`). La barra de estado estima los minutos restantes (unos 15–20 min por persona). Al terminar se muestra un resumen de tomas OK, débiles y a revisar.
+7. **División para entrenar:** use el conjunto `train` en la captura y decida la división por **participante** al entrenar (por ejemplo P001–P007 entrenamiento, P008 validación, P009–P010 prueba). Así la evaluación mide el desempeño con personas que el modelo no vio.
 
 Hay 5 repeticiones de cada tipo de movimiento y una captura inicial `relax`: **21 ensayos** por sesión. Se puede cambiar el número de repeticiones antes de conectar el Myo. La GUI permite descansar el tiempo necesario antes de pulsar Iniciar.
 

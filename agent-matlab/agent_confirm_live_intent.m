@@ -20,8 +20,8 @@ while true
 end
 raw=double(m.emg_log(count-c.window_samples+1:count,:));
 [latestDirection,latestConfidence]=predict_direction_time_llm(raw,modelFile);
-confirmed=latestDirection==expectedDirection && ...
-    latestConfidence>=c.min_confidence;
+% Solo se cancela ante otra intencion leida con confianza (no por ruido).
+confirmed=latestDirection==expectedDirection || latestConfidence<c.min_confidence;
 if ~confirmed
     detail=sprintf('la intencion reciente es %d (confianza %.2f)',...
         latestDirection,latestConfidence);

@@ -6,9 +6,7 @@ if isfile(sourcePath)
 elseif isfolder(sourcePath)
     manifestPath=fullfile(sourcePath,'manifest.csv');
     if isfile(manifestPath)
-        manifest=readtable(manifestPath,'TextType','string');
-        assert(ismember('trial_id',manifest.Properties.VariableNames),...
-            'El manifiesto no contiene trial_id.');
+        manifest=read_manifest(manifestPath);
         good=true(height(manifest),1);
         if ismember('usable',manifest.Properties.VariableNames)
             good=good & double(manifest.usable)==1;
@@ -46,4 +44,22 @@ for j=1:numel(files)
         'raw',raw,'direction',direction,'windows',n); %#ok<AGROW>
 end
 assert(~isempty(trials),'Ningun ensayo tiene una ventana sEMG completa.');
+end
+
+function manifest=read_manifest(manifestPath)
+% Lectura tolerante: delimitador fijo, nombres originales y sin marcas
+% invisibles (BOM) al inicio de la cabecera, p. ej. tras guardar en Excel.
+opts=detectImportOptions(manifestPath,'Delimiter',',','FileType','text');
+opts.VariableNamingRule='preserve';
+opts=setvartype(opts,'string');
+manifest=readtable(manifestPath,opts);
+names=manifest.Properties.VariableNames;
+clean=lower(regexprep(names,'^[^A-Za-z]+',''));
+for wanted={'trial_id','usable','interrupted'}
+    index=find(strcmp(clean,wanted{1}),1);
+    if ~isempty(index), manifest.Properties.VariableNames{index}=wanted{1}; end
+end
+assert(ismember('trial_id',manifest.Properties.VariableNames),...
+    'El manifiesto %s no contiene trial_id. Columnas leidas: %s',...
+    manifestPath,strjoin(names,', '));
 end

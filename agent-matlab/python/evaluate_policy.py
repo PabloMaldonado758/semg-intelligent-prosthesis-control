@@ -13,7 +13,7 @@ from time_llm_direction import load_for_matlab, load_windows
 
 def main(session: Path):
     raw, labels, repetitions, trial_ids = load_windows(session)
-    checkpoint = session / "analysis" / "time_llm_direction_v2.pt"
+    checkpoint = session / "analysis" / "time_llm_direction.pt"
     model, mean, scale = load_for_matlab(str(checkpoint))
     indices = np.flatnonzero(repetitions == 5)
     x = ((raw[indices] - mean) / scale).astype(np.float32)

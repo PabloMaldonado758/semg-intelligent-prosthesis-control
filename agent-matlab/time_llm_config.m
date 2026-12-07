@@ -11,19 +11,37 @@ c.source = 'csv';                 % csv | myo_mex
 base = fileparts(mfilename('fullpath'));
 c.csv_file = fullfile(base,'dataset','P001','20261028_125439',...
     'trial_021_open_then_close.csv');
-c.model_mode = 'time_llm';       % ATIM-v2: unico modelo activo
-c.model_file = fullfile(base,'dataset','P001','20261028_125439',...
-    'analysis','time_llm_direction_v2.pt');
+c.model_mode = 'time_llm';       % clasificador Time-LLM de intencion
+c.model_file = fullfile(fileparts(base),'resultados','time_llm_usuarios',...
+    '20261206_194640','time_llm_direction.pt');
 c.planner_mode = 'validated';    % validated | llm (LM Studio compatible)
 c.llm_url = 'http://127.0.0.1:1234/v1/chat/completions';
 c.llm_provider = 'lmstudio';
 c.llm_model = 'mistralai/ministral-3-3b'; % modelo ligero probado; cargar antes de iniciar
-c.llm_timeout_s = 4; % peticion HTTP; precargar modelo antes del control
-c.llm_max_tokens = 16; % llamada compacta probada: 6 tokens; margen para cierre
-c.llm_compact_tool_args = true; % modelo elige herramienta; MATLAB fija direccion/velocidad autorizadas
+c.llm_timeout_s = 4; % peticion HTTP durante el control
+c.llm_warmup_timeout_s = 60; % primera consulta: LM Studio puede estar cargando el modelo
+% LM Studio (API REST v1, version 0.4+): al iniciar, MATLAB carga el modelo con
+% contexto corto, Flash Attention y cache KV en GPU, y descarga los demas LLM.
+c.llm_auto_prepare = true;
+c.llm_context_length = 2048;   % el agente usa < 500 tokens
+c.llm_unload_other_models = true;
+c.llm_api_token = '';          % solo si LM Studio exige token (o variable LM_API_TOKEN)
+% Herramientas del LLM: apertura(), cierre(), flexion(grado), mantener_posicion()
+% y leer_codificadores(). El LLM elige el nivel; MATLAB valida cada llamada.
+c.llm_max_tokens = 40; % flexion({"grado":50}) ocupa ~15-22 tokens segun el modelo
+c.llm_state_in_prompt = true; % false: el LLM debe llamar leer_codificadores()
+c.llm_max_tool_rounds = 2; % 1 consulta + 1 tras leer_codificadores()
 c.llm_decision_timeout_s = 2; % plazo total, incluida cola del trabajador
 c.llm_retry_cooldown_s = 4; % evitar acumular solicitudes tras un timeout
-c.context_prompt = 'Intent preclassified: -1=open, +1=close. MATLAB validates motion locally.';
+c.llm_latch_per_gesture = true; % un nivel objetivo por gesto; libera al relajar o invertir
+c.level_dwell_cycles = 5;       % con el nivel alcanzado y la contraccion sostenida 5 ciclos (~1 s), pide el siguiente
+c.level_tolerance_percent = 5;  % un nivel a +/-5 puntos se considera alcanzado
+% Contexto de la tarea (texto libre). En modo contextual define los niveles
+% de apertura/cierre que el LLM puede elegir; MATLAB valida siempre los limites.
+% Con 0 y 100 la mano avanza mientras dure la contraccion (como el planificador
+% validado). Con niveles intermedios se detiene en cada uno.
+c.context_prompt = ['Niveles de la mano: abierta 0 %, cerrada 100 %. ' ...
+    'La mano avanza mientras dure la contraccion y se detiene al relajar.'];
 c.endpoint = 'http://127.0.0.1:8000';
 c.target = 'simulator';          % simulator | hardware
 c.hardware_url = '';

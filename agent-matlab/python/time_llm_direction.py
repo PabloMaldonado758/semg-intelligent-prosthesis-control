@@ -1,17 +1,14 @@
-"""Small Time-LLM adaptation for directional Myo sEMG classification.
+"""Clasificador Time-LLM para intencion de mano a partir de sEMG del Myo.
 
-Uses temporal patches, cross-attention to frozen GPT-2 word prototypes,
-a statistics prompt, and a frozen pretrained GPT-2 backbone. The trainable
-modules are the patch projection, reprogramming attention, and class head.
-This adapts the forecasting architecture to classify open/relax/close.
+Usa parches temporales, atencion cruzada a prototipos de palabras de GPT-2,
+un prompt de estadisticas y las dos primeras capas congeladas de DistilGPT-2.
+Una rama pequena con caracteristicas sEMG (MAV, RMS, WL, ZC, SSC) suma sus
+logits a los del adaptador. Clasifica abrir, reposo o cerrar.
+El entrenamiento esta en train_time_llm.py.
 """
 from __future__ import annotations
 
 import csv
-import json
-import random
-import sys
-import time
 from pathlib import Path
 
 import numpy as np
@@ -48,20 +45,7 @@ def load_windows(session: Path):
     return (np.stack(x_all), np.array(y_all), np.array(rep_all), np.array(trial_all))
 
 
-def split_masks(y, rep):
-    train = (rep >= 1) & (rep <= 4)
-    test = rep == 5
-    # Rest inside a movement trial stays with its repetition. Split only
-    # the initial calibration trial (rep=0) by time.
-    relax = np.flatnonzero((y == 1) & (rep == 0))
-    mid = len(relax) // 2
-    train[relax[:mid]] = True
-    test[relax[mid:]] = True
-    assert not np.any(train & test)
-    return train, test
-
-
-class DirectionTimeLLM(nn.Module):
+class TimeLLMAdapter(nn.Module):
     def __init__(self, backbone=BACKBONE, layers=2, load_pretrained=True):
         super().__init__()
         self.backbone_id = backbone
@@ -113,8 +97,8 @@ class DirectionTimeLLM(nn.Module):
         return self.classifier(pooled)
 
 
-class DirectionTimeLLMV2(DirectionTimeLLM):
-    """Time-LLM adaptation with a small direct sEMG feature path."""
+class DirectionTimeLLM(TimeLLMAdapter):
+    """Clasificador Time-LLM: adaptador Time-LLM + rama de caracteristicas sEMG."""
 
     def __init__(self, backbone=BACKBONE, layers=2, load_pretrained=True):
         super().__init__(backbone, layers, load_pretrained=load_pretrained)
@@ -136,100 +120,13 @@ class DirectionTimeLLMV2(DirectionTimeLLM):
         return llm_logits + self.feature_head(features)
 
 
-def train_and_evaluate(session: Path, epochs: int = 4):
-    random.seed(17)
-    np.random.seed(17)
-    torch.manual_seed(17)
-    torch.set_num_threads(4)
-    x, y, rep, trial = load_windows(session)
-    train, test = split_masks(y, rep)
-    mean = x[train].mean(axis=(0, 1), keepdims=True)
-    scale = x[train].std(axis=(0, 1), keepdims=True).clip(min=1e-4)
-    x = (x - mean) / scale
-    model = DirectionTimeLLM()
-    model.train()
-    optimizer = torch.optim.AdamW(
-        [parameter for parameter in model.parameters() if parameter.requires_grad],
-        lr=4e-4, weight_decay=0.01,
-    )
-    counts = np.bincount(y[train], minlength=3)
-    weights = torch.tensor(counts.sum() / (3 * counts), dtype=torch.float32)
-    loss_fn = nn.CrossEntropyLoss(weight=weights)
-    train_indices = np.flatnonzero(train)
-    started = time.perf_counter()
-    for epoch in range(epochs):
-        np.random.shuffle(train_indices)
-        losses = []
-        for start in range(0, len(train_indices), 16):
-            batch = train_indices[start:start + 16]
-            features = torch.from_numpy(x[batch].copy())
-            targets = torch.from_numpy(y[batch].copy()).long()
-            optimizer.zero_grad(set_to_none=True)
-            logits = model(features)
-            loss = loss_fn(logits, targets)
-            loss.backward()
-            optimizer.step()
-            losses.append(loss.item())
-        print(f"epoch {epoch + 1}/{epochs}: loss {np.mean(losses):.4f}", flush=True)
-    training_s = time.perf_counter() - started
-    model.eval()
-    test_indices = np.flatnonzero(test)
-    with torch.no_grad():
-        logits = torch.cat([
-            model(torch.from_numpy(x[b].copy()))
-            for b in np.array_split(test_indices, max(1, (len(test_indices) + 15) // 16))
-        ])
-    prediction = logits.argmax(dim=1).numpy()
-    truth = y[test]
-    confusion = np.zeros((3, 3), dtype=int)
-    for actual, predicted in zip(truth, prediction):
-        confusion[actual, predicted] += 1
-    movement = truth != 1
-    sample = torch.from_numpy(x[test_indices[:1]].copy())
-    with torch.no_grad():
-        for _ in range(3):
-            model(sample)
-        times = []
-        for _ in range(10):
-            start = time.perf_counter()
-            model(sample)
-            times.append((time.perf_counter() - start) * 1000)
-    output = session / "analysis"
-    output.mkdir(exist_ok=True)
-    checkpoint = output / "time_llm_direction.pt"
-    torch.save({"state_dict": model.state_dict(), "mean": mean, "scale": scale,
-                "backbone": BACKBONE, "layers": model.layers}, checkpoint)
-    metrics = {
-        "architecture": "Time-LLM-inspired patch reprogramming + frozen first 2 DistilGPT-2 layers",
-        "train_windows": int(train.sum()), "test_windows": int(test.sum()),
-        "epochs": epochs, "training_s": training_s,
-        "movement_accuracy": float((prediction[movement] == truth[movement]).mean()),
-        "all_window_accuracy": float((prediction == truth).mean()),
-        "inference_ms_median": float(np.median(times)),
-        "inference_ms_p95": float(np.percentile(times, 95)),
-        "confusion_open_relax_close": confusion.tolist(),
-        "relax_test_same_trial": True,
-        "test_split": "repetition 5 (including pre-gesture rest); latter half of initial relax trial",
-    }
-    (output / "time_llm_metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
-    with (output / "time_llm_predictions.csv").open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.writer(stream)
-        writer.writerow(["trial_id", "repetition", "truth", "prediction"])
-        for index, actual, predicted in zip(test_indices, truth, prediction):
-            writer.writerow([trial[index], rep[index], CLASS_VALUES[actual], CLASS_VALUES[predicted]])
-    print(json.dumps(metrics, indent=2), flush=True)
-    return metrics
-
-
 def load_for_matlab(checkpoint_path: str):
     """Load a local trusted checkpoint and its frozen pretrained backbone."""
     torch.set_num_threads(4)
     saved = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
-    architecture = saved.get("architecture_version", 1)
-    model_class = DirectionTimeLLMV2 if architecture == 2 else DirectionTimeLLM
     # El checkpoint incluye todos los pesos del backbone. Construir desde la
     # configuracion evita depender de otra copia de los pesos en la cache HF.
-    model = model_class(saved["backbone"], saved["layers"], load_pretrained=False)
+    model = DirectionTimeLLM(saved["backbone"], saved["layers"], load_pretrained=False)
     model.load_state_dict(saved["state_dict"])
     model.eval()
     return model, np.asarray(saved["mean"], dtype=np.float32), np.asarray(saved["scale"], dtype=np.float32)
@@ -246,7 +143,3 @@ def predict_for_matlab(loaded, samples):
         probability = torch.softmax(model(x), dim=1)[0]
     index = int(probability.argmax())
     return [float(CLASS_VALUES[index]), float(probability[index])]
-
-
-if __name__ == "__main__":
-    train_and_evaluate(Path(sys.argv[1]))

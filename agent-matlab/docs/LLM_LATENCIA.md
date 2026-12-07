@@ -1,5 +1,7 @@
 # LLM remoto: configuración de baja latencia
 
+> Registro histórico: estas mediciones se hicieron con un modo compacto (`move_hand`/`hold_position`) que ya no forma parte del agente. El agente actual usa `apertura()`, `cierre()`, `flexion(grado)` y `mantener_posicion()`, con un prompt estructurado y una consulta por gesto; su latencia se registra en cada sesión (`llm_ms` y `*_resumen.json`).
+
 El agente usa por defecto `mistralai/ministral-3-3b`. En LM Studio se probó con
 contexto de 1024 tokens, lote de evaluación de 256, Flash Attention y caché KV
 en GPU. Estos parámetros pertenecen a la carga del modelo en LM Studio;

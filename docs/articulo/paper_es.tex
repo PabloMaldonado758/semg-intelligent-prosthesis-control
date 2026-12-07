@@ -1,0 +1,323 @@
+\documentclass[a4paper,twoside]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{epsfig}
+\usepackage{subcaption}
+\usepackage{calc}
+\usepackage{amssymb}
+\usepackage{amstext}
+\usepackage{amsmath}
+\usepackage{amsthm}
+\usepackage{multicol}
+\usepackage{pslatex}
+\usepackage{apalike}
+\usepackage{algorithm2e}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage[bottom]{footmisc}
+\usepackage{SCITEPRESS}
+
+% Versión en español SOLO PARA REVISIÓN. La versión que se envía es paper.tex (inglés).
+\renewcommand{\figurename}{Figura}
+\renewcommand{\tablename}{Tabla}
+\renewcommand{\refname}{Referencias}
+\setlength{\emergencystretch}{1.5em}
+
+\begin{document}
+
+\title{Decodificación de la intención mioeléctrica con un Time-LLM adaptado y un agente LLM con llamada a herramientas para el control de una mano protésica}
+
+\author{\authorname{Pablo Maldonado\sup{1}\orcidAuthor{0000-0000-0000-0000} y Segundo Autor\sup{1}\orcidAuthor{0000-0000-0000-0000}}
+\affiliation{\sup{1}Escuela Politécnica Nacional, Quito, Ecuador}
+\email{\{primer\_autor, segundo\_autor\}@epn.edu.ec}
+}
+
+\keywords{Electromiografía de superficie, Mano protésica, Time-LLM, Modelos de lenguaje grandes, Llamada a herramientas, Control mioeléctrico, Agentes.}
+
+\abstract{El control de prótesis de mano por reconocimiento de patrones decodifica la intención a partir de la electromiografía de superficie (sEMG), pero la robustez entre sesiones y la forma en que las decisiones llegan a los actuadores siguen siendo problemas abiertos. Este artículo presenta un sistema abierto y completo que clasifica la intención de abrir, reposar y cerrar a partir de un brazalete Myo de ocho canales con un clasificador Time-LLM adaptado (reprogramación de parches, prompt como prefijo y DistilGPT-2 de dos capas congelado, más una rama de características sEMG), y que planifica el movimiento de la mano con un agente LLM servido localmente que llama a herramientas tipadas (\texttt{cierre}, \texttt{apertura}, \texttt{flexion}, \texttt{mantener\_posicion}). El clasificador sEMG fija siempre la dirección; el agente solo elige el nivel objetivo, recibe la posición medida como retroalimentación, y cada orden pasa por un validador determinista en MATLAB antes de llegar a un simulador 3D o a la prótesis Handi. Con un participante y dos sesiones, la evaluación dejando fuera una sesión dio un recall macro de 0,89 para el modelo desplegado, 0,79 para la rama Time-LLM sola y 0,92 para la rama de características sola. Reentrenar con ambas sesiones elevó la confianza mediana en vivo de 0,53 a 0,94. La inferencia del clasificador tuvo una mediana de 58,5 ms, mientras que una decisión del LLM tardó unos 1,7 s, lo que motivó una consulta al agente por gesto.}
+
+\onecolumn \maketitle \normalsize \setcounter{footnote}{0} \vfill
+
+\section{\uppercase{Introducción}}
+\label{sec:introduction}
+
+\noindent Alrededor de 65 millones de personas viven con una amputación, y el 38,7\% de esas amputaciones afecta al miembro superior, con mayor incidencia en los países en desarrollo \cite{Zea2026}. Para la mayoría, una prótesis funcional sigue fuera de su alcance. En algunos países de ingresos bajos y medios solo el 3\% de las personas que necesitan productos de apoyo tiene acceso a ellos, y el costo es una de las principales barreras \cite{WHO2022}. Sin embargo, el acceso es solo la mitad del problema. Entre los amputados traumáticos de miembro superior atendidos en Austria entre 1996 y 2016, el 44\% rechazó su prótesis, y la tasa de rechazo no cambió para quienes fueron amputados después de 2006, pese a una década de avances técnicos \cite{Salminger2022}. Revisiones recientes atribuyen el abandono al peso, a la comodidad y a un control que no es lo bastante fiable para el uso diario \cite{Collu2025}.
+
+El control mioeléctrico está en el centro de este problema de fiabilidad. Un controlador por reconocimiento de patrones aprende a asociar ventanas de electromiografía de superficie (sEMG) con acciones de la mano, pero esa asociación se degrada cuando los electrodos se desplazan, cuando cambia el usuario o de un día a otro, y el sistema debe recalibrarse \cite{WangX2024}. El aprendizaje profundo ha reducido la brecha. En EMG-EPN-612, un conjunto de datos público del brazalete Myo con 612 usuarios \cite{EMGEPN6122020}, modelos recurrentes y transformers alcanzaron cerca del 93\% de exactitud en 122 usuarios no vistos durante el entrenamiento \cite{Eddy2026}. Otros trabajos tratan la detección de la intención como una segmentación en flujo continuo, para obtener decisiones rápidas y estables que un dispositivo pueda seguir \cite{WangR2025}.
+
+En Ecuador, el Laboratorio de Investigación en Inteligencia y Visión Artificial ``Alan Turing'' de la Escuela Politécnica Nacional (EPN) persigue los mismos objetivos con énfasis en el costo. Además de publicar EMG-EPN-612, el laboratorio ha desarrollado modelos transformer para el reconocimiento de gestos en tiempo real \cite{Macias2025}, un simulador de prótesis de mano \cite{Saavedra2025} y manos protésicas de bajo costo, impresas en 3D y blandas, controladas mediante aprendizaje por refuerzo \cite{Zea2026,AyalaTipan2026}. Estos estudios también muestran lo que sigue abierto. Una política entrenada en simulación aún no logró operar cada dedo de forma fiable en la mano física, y la generalización entre sujetos no se había evaluado \cite{AyalaTipan2026}. La prótesis Handi usada en este trabajo pertenece a esta línea de prototipos de bajo costo.
+
+Los modelos de lenguaje grandes (LLM) abren dos nuevas direcciones para estos sistemas. Primero, los LLM congelados se han reutilizado como redes troncales para series temporales. Time-LLM reprograma parches de la señal hacia el espacio de embeddings de un modelo de lenguaje congelado y lo guía con un prompt textual \cite{Jin2024}, y revisiones recientes recopilan muchas adaptaciones similares \cite{ZhangX2024}, entre ellas el reconocimiento de actividades a partir de sEMG \cite{WangM2026}. Su valor está en debate: ablaciones en tareas de pronóstico encontraron que quitar el LLM de estos modelos no empeoraba la exactitud \cite{Tan2024}. Segundo, los LLM pueden actuar en el mundo llamando a herramientas tipadas \cite{Schick2023,Yao2023} o componiendo habilidades y programas de control de robots \cite{Ahn2022,Liang2023}. Clínicos, investigadores y fabricantes han pedido una interacción con la prótesis más personalizada y con menor carga cognitiva, posiblemente mediada por LLM \cite{Kranz2026}. Hasta donde sabemos, ningún estudio ha probado juntos un LLM para series temporales y un agente LLM con llamada a herramientas dentro del lazo de control en tiempo real de una prótesis de bajo costo, midiendo a la vez su aporte y su latencia.
+
+Este artículo da ese paso sobre la plataforma Handi. Un brazalete Myo alimenta un clasificador Time-LLM adaptado, un agente LLM local convierte cada intención reconocida en una acción de la mano mediante herramientas tipadas, y un validador determinista conserva la autoridad sobre el movimiento. Sus contribuciones son:
+\begin{itemize}
+\item una adaptación de Time-LLM, de pronóstico a clasificación de la intención sEMG en tres clases (abrir, reposo, cerrar), con una rama paralela de características sEMG, y una ablación que mide lo que aporta cada rama en una sesión no vista;
+\item un agente LLM con llamada a herramientas cuyas herramientas son acciones de la mano, en el que el clasificador fija la dirección, el agente elige solo el nivel objetivo, recibe en su prompt la retroalimentación de la posición medida y se consulta una vez por gesto para contener la latencia;
+\item una implementación abierta MATLAB--Python con un validador determinista, un simulador 3D y soporte para el firmware original de Handi, junto con un protocolo de captura guiada y métricas por sesión;
+\item resultados preliminares fuera de línea y en lazo cerrado que cuantifican la degradación entre sesiones, el efecto del entrenamiento con varias sesiones y el presupuesto de latencia de cada etapa.
+\end{itemize}
+
+\section{\uppercase{Trabajos relacionados}}
+
+\subsection{Decodificación robusta de la intención mioeléctrica}
+
+\noindent Las características en el dominio del tiempo, como el valor absoluto medio, la longitud de onda, los cruces por cero y los cambios de signo de la pendiente \cite{Hudgins1993}, siguen siendo entradas fuertes para clasificadores ligeros, y la clasificación continua de ventanas cortas hizo posible el control en tiempo real \cite{Englehart2003}. La investigación actual se centra en la robustez. La necesidad de recalibrar surge del desplazamiento de los electrodos, de las diferencias entre usuarios y de los cambios de un día a otro; el aprendizaje por transferencia, la adaptación de dominio y el entrenamiento con varias sesiones son los principales remedios \cite{WangX2024}. Las comparaciones entre usuarios sobre EMG-EPN-612 sugieren que, con suficientes usuarios, la elección entre arquitecturas temporales importa menos que modelar el gesto completo \cite{Eddy2026}. Para controlar un dispositivo, la latencia y la estabilidad del flujo de decisiones importan tanto como la exactitud \cite{WangR2025}.
+
+\subsection{Prótesis de bajo costo y control aprendido}
+
+\noindent Abaratar una prótesis requiere hardware económico y un control que se adapte al usuario. El grupo de la EPN combina impresión 3D, conjuntos de datos abiertos y control basado en aprendizaje. Los codificadores transformer mejoraron el reconocimiento de gestos en tiempo real sobre EMG-EPN-612 \cite{Macias2025}; un simulador apoya el desarrollo de controladores antes de las pruebas con hardware \cite{Saavedra2025}; y agentes de aprendizaje por refuerzo, entrenados fuera de línea o con el usuario en el lazo, han operado manos de bajo costo rígidas y blandas \cite{AyalaTipan2026,Zea2026}. En estos sistemas, un modelo aprendido convierte directamente las señales en órdenes para los motores. Nuestro trabajo mantiene un clasificador simple para la intención, añade una capa de planificación con un modelo de lenguaje y deja la orden final a un código determinista.
+
+\subsection{Modelos de lenguaje para señales y control}
+
+\noindent Time-LLM mantiene congelado el modelo de lenguaje y aprende solo una interfaz ligera: proyección de parches, reprogramación sobre prototipos de texto mediante atención cruzada, un prompt como prefijo con el contexto de la tarea y estadísticas de la entrada, y una proyección de salida \cite{Jin2024}. One Fits All aplicó un GPT-2 congelado a clasificación y otras tareas de series temporales \cite{Zhou2023,Radford2019}, y LLM-sEMG convierte la sEMG en una secuencia de tokens aprendida para que un LLM reconozca actividades \cite{WangM2026}. En sentido contrario, Tan et al. mostraron que líneas base simples con atención o parches igualaron a los modelos de pronóstico basados en LLM con una fracción del costo \cite{Tan2024}, lo que hace imprescindible la ablación. En cuanto a la acción, Toolformer y ReAct permiten que los LLM llamen a herramientas externas \cite{Schick2023,Yao2023}, SayCan ancla la elección entre habilidades de un robot en su factibilidad estimada \cite{Ahn2022} y Code as Policies genera código de control para robots \cite{Liang2023}. Nuestro agente sigue este patrón, pero el anclaje proviene del clasificador sEMG y de un validador que puede rechazar cualquier llamada.
+
+La Tabla~\ref{tab:related} contrasta los estudios más relevantes según las variables que importan para un controlador desplegable.
+
+\begin{table*}[!t]
+\caption{Comparación de trabajos relacionados. Gen.: generalización probada con datos no vistos en el entrenamiento. --: no abordado en el trabajo citado.}\label{tab:related} \centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}p{2.1cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{2.0cm}>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}p{2.1cm}>{\raggedright\arraybackslash}p{1.9cm}}
+  \toprule
+  Trabajo & Datos de entrada & Modelo / método & Gen. evaluada & Rol del LLM & Actuación & Latencia / seguridad \\
+  \midrule
+  \cite{Eddy2026} & sEMG Myo, 612 + usuarios nuevos & LSTM, BiLSTM, GRU, transformer & entre usuarios (122 no vistos) & -- & fuera de línea & -- \\
+  \cite{WangR2025} & flujos sEMG & segmentación con modelado enmascarado & entre sujetos sin calibración & -- & orientado a dispositivos & métricas de latencia y estabilidad \\
+  \cite{Macias2025} & sEMG Myo, EMG-EPN-612 & codificador transformer & -- & -- & -- & reconocimiento en tiempo real \\
+  \cite{AyalaTipan2026} & sEMG, 12 participantes & aprendizaje por refuerzo TD3 & no evaluada & -- & mano impresa en 3D, motores DC & -- \\
+  \cite{Zea2026} & sEMG & RL con el usuario en el lazo & -- & -- & mano blanda de bajo costo & -- \\
+  \cite{Jin2024} & series temporales de referencia & reprogramación Time-LLM & pocas o ninguna muestra & red troncal congelada & -- & -- \\
+  \cite{Tan2024} & tareas de pronóstico & ablación de modelos con LLM & -- & prescindible & -- & costo frente a exactitud \\
+  \cite{WangM2026} & sEMG (GRABMyo, NinaPro DB2) & tokens sEMG hacia un LLM & -- & reconocedor & -- & -- \\
+  \cite{Ahn2022,Liang2023} & lenguaje, estado del robot & el LLM elige habilidades o escribe código & instrucciones nuevas & planificador & robots reales & anclaje en factibilidad \\
+  \midrule
+  Este trabajo & sEMG Myo, 1 usuario, 2 sesiones (10 usuarios en curso) & Time-LLM adaptado + rama de características; agente con herramientas & entre sesiones, con ablación & red troncal y planificador con herramientas & prótesis Handi y simulador 3D & latencia por etapa; validador determinista \\
+  \bottomrule
+\end{tabular}
+\end{table*}
+
+
+\section{\uppercase{Descripción del sistema}}
+
+\noindent La Figura~\ref{fig:arch} muestra la arquitectura. Un brazalete Myo transmite ocho canales sEMG a 200~Hz a MATLAB R2023b mediante el envoltorio MyoMex; el mismo lazo puede reproducir ensayos grabados en CSV. En cada periodo de control de 200~ms, la ventana más reciente de 40 muestras $\times$ 8 canales se clasifica con el clasificador Time-LLM, que corre en PyTorch dentro de MATLAB a través de \texttt{pyenv} y se carga una sola vez por sesión. Un filtro de intención convierte el flujo de predicciones en intenciones autorizadas. Un planificador transforma cada intención autorizada en una llamada a herramienta, ya sea con una línea base basada en reglas o con el agente LLM, y un validador convierte la llamada en una orden acotada para los actuadores. Cada ciclo registra en CSV las predicciones, decisiones, posiciones y la latencia de cada etapa; al terminar se escribe un resumen de la sesión con un veredicto.
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.88\textwidth]{figs/architecture.pdf}
+  \caption{Arquitectura del sistema. (a) La captura guiada y el entrenamiento producen el checkpoint del clasificador. (b) En el lazo de MATLAB el clasificador propone una intención, el filtro la autoriza, el planificador (reglas o agente LLM) elige una herramienta y el validador acota la orden resultante. (c) La telemetría de posición cierra el lazo y se devuelve al prompt del agente. (Rótulos de la figura en inglés.)}
+  \label{fig:arch}
+\end{figure*}
+
+Los dos destinos de actuación comparten el mismo formato de orden: una línea \texttt{A..F} con una posición objetivo por eje, o \texttt{S} para detener. El primer destino es un simulador 3D de la mano en un contenedor, que acepta órdenes por HTTP y reporta una posición calculada. El segundo es la prótesis Handi, un prototipo de bajo costo del Laboratorio Alan Turing de la EPN.
+% PENDIENTE(autor): citar la publicación que describe el prototipo Handi, si existe. La controla un microcontrolador ESP32 con cinco motores DC con encóderes de cuadratura (ejes A--D y F) y un servomotor (eje E) sin realimentación de posición, accesible por HTTP sobre Wi-Fi o por USB. El firmware original no se modificó. Como el eje E no tiene encóder, se mantiene fijo durante el control automático, y la salida física está deshabilitada por defecto.
+
+\section{\uppercase{Clasificador de intención Time-LLM}}
+
+\subsection{Arquitectura}
+
+\noindent La Figura~\ref{fig:model} resume el clasificador. Una ventana $\mathbf{X}\in\mathbb{R}^{40\times 8}$ se estandariza con la media y la desviación por canal del conjunto de entrenamiento. La rama Time-LLM la divide en siete parches solapados de 10 muestras con paso 5, aplana cada parche entre canales ($10\times 8=80$ valores) y lo proyecta linealmente al espacio de 768 dimensiones de DistilGPT-2 \cite{Sanh2019}. Una capa de atención cruzada de cuatro cabezas reprograma los embeddings de los parches, usando como claves y valores los embeddings congelados de un vocabulario breve del dominio (\textit{muscle, hand, forearm, open, close, relax, movement, reversal, electromyography, signal, time series, intent}). El prompt como prefijo es la frase tokenizada ``Myo eight-channel EMG. Infer open, relax or close intention. RMS $r$.'', donde $r$ es la raíz cuadrática media de la ventana. Los embeddings del prompt y los siete tokens reprogramados pasan por las dos primeras capas transformer del DistilGPT-2 congelado. Los siete últimos estados ocultos se promedian y una cabeza lineal con normalización de capa los convierte en tres logits.
+
+\begin{figure}[!t]
+  \centering
+  \includegraphics[width=\columnwidth]{figs/model.pdf}
+  \caption{Clasificador Time-LLM adaptado. Solo se entrenan la proyección de parches, la atención de reprogramación y las dos cabezas; DistilGPT-2 permanece congelado. (Rótulos en inglés.)}
+  \label{fig:model}
+\end{figure}
+
+Una rama de características calcula, para cada canal $c$ de la ventana sin media $x_c[n]$, $n=1,\dots,N$ con $N=40$, cinco descriptores clásicos \cite{Hudgins1993}:
+\begin{align}
+\mathrm{MAV}_c &= \tfrac{1}{N}\textstyle\sum_{n} |x_c[n]|, \label{eq:mav}\\
+\mathrm{RMS}_c &= \big(\tfrac{1}{N}\textstyle\sum_{n} x_c[n]^2\big)^{1/2}, \\
+\mathrm{WL}_c &= \tfrac{1}{N-1}\textstyle\sum_{n} |x_c[n{+}1]-x_c[n]|,
+\end{align}
+junto con la fracción de cruces por cero (ZC) y de cambios de signo de la pendiente (SSC). Las 40 características resultantes pasan por una normalización de capa, una capa GELU de 64 unidades con dropout de 0,1 y una salida lineal. Los logits de ambas ramas se suman y un softmax da la intención $\hat{y}\in\{-1,0,+1\}$ (abrir, reposo, cerrar) y su confianza $p$.
+
+\subsection{Diferencias con el Time-LLM original}
+
+\noindent La adaptación conserva los parches, la reprogramación contra embeddings de palabras, el prompt como prefijo y una red troncal congelada, pero difiere de \cite{Jin2024} en cuatro aspectos. Clasifica en lugar de pronosticar. Usa dos capas de DistilGPT-2 en lugar de un modelo de miles de millones de parámetros, para que la inferencia quepa en el periodo de control de 200~ms en la CPU de un computador de escritorio. Sus prototipos de texto son un vocabulario fijo del dominio y no prototipos aprendidos a partir del vocabulario completo. Su prompt lleva una sola estadística. La rama de características convierte el modelo en un híbrido; la Sección~\ref{sec:results} mide lo que aporta cada rama.
+
+\subsection{Entrenamiento}
+
+\noindent Las ventanas se cortan sin solapamiento de cada ensayo. Una ventana se conserva solo si todas sus muestras tienen la misma etiqueta y ninguna está a menos de 0,3~s de un cambio de consigna. La pérdida es una entropía cruzada ponderada por clase, optimizada con AdamW (tasa de aprendizaje $3\cdot10^{-4}$, o $10^{-3}$ para la variante solo de características; decaimiento de pesos 0,01; lote de 16). El número de épocas se elige con parada temprana sobre datos de validación reservados (máximo 16 épocas, paciencia de 4), y se conservan los pesos de la mejor época. Las estadísticas de normalización se calculan solo con los datos de entrenamiento. Un script para varios sujetos evalúa dejando fuera un sujeto, dejando fuera una sesión o con una división fija por participante, y compara tres variantes en los mismos pliegues: el modelo combinado desplegado, la rama Time-LLM sola y la rama de características sola.
+
+\section{\uppercase{Agente LLM con llamada a herramientas}}
+
+\subsection{Filtro de intención}
+
+\noindent Una predicción se convierte en intención autorizada solo cuando su confianza alcanza un mínimo $p_{\min}$ (0,5 por defecto) y la misma clase distinta de reposo se observa en $k$ ciclos consecutivos (2 o 3 en nuestras sesiones). Cuando el agente responde, se vuelve a clasificar la ventana más reciente, y la decisión se descarta si el clasificador indica ahora otra intención con confianza suficiente. Una predicción de reposo confirmada durante $k$ ciclos libera el gesto en curso.
+
+\subsection{Herramientas y prompt}
+
+\noindent El agente se sirve localmente con LM Studio a través de su endpoint de chat completions compatible con OpenAI y con definición de herramientas, temperatura 0 y un máximo de 40 tokens de salida. El conjunto de herramientas depende de la dirección autorizada: \texttt{cierre()} (ir a 100\% de cierre) solo se ofrece con intención de cerrar, \texttt{apertura()} (ir a 0\%) solo con intención de abrir, y ambas direcciones pueden usar \texttt{flexion(grado)} (un nivel intermedio, entero de 0 a 100) y \texttt{mantener\_posicion()} (retener). El prompt de sistema es el mismo en todas las consultas, lo que permite al servidor reutilizar su caché de prompt, y tiene cinco partes: rol, campos de entrada, herramientas, reglas y ejemplos resueltos. El mensaje del usuario es un objeto JSON con la intención, el cierre medio de la mano, los niveles permitidos \texttt{next\_levels} en la dirección de la intención (calculados por MATLAB dentro de los límites de seguridad), una descripción en texto libre de los niveles y un campo \texttt{previous} con el resultado medido de la última decisión ejecutada (decisión, objetivo, cierre medido y si se alcanzó). Así, el agente recibe retroalimentación de la posición, pero nunca sEMG cruda ni órdenes de firmware.
+
+\subsection{Una decisión por gesto}
+
+\noindent Consultar al LLM cada 200~ms no es viable con modelos locales cuyas decisiones tardan más de un segundo. Por eso el agente se consulta al inicio de cada gesto, y su objetivo se retiene mientras persista la misma intención. La retención se libera con un reposo confirmado, con una inversión de dirección, o después de mantener el objetivo durante cinco ciclos con la contracción sostenida, para que una contracción prolongada pueda pedir el siguiente nivel. Con los niveles por defecto (0\% y 100\%), la mano se mueve de forma continua mientras dura la contracción y se detiene al relajar, igual que con el planificador basado en reglas.
+
+\subsection{Validación determinista}
+
+\noindent Toda llamada a herramienta, de cualquiera de los dos planificadores, se valida en MATLAB antes de enviar una orden. Una herramienta desconocida, varias llamadas, una herramienta contraria a la intención autorizada o un nivel fuera de 0--100 producen una retención. Para una llamada aceptada, cada eje habilitado $i$ avanza solo en la dirección autorizada y como máximo
+\begin{equation}
+\Delta q_i^{\max} = v\,T\,(q_i^{\max}-q_i^{\min}),
+\label{eq:step}
+\end{equation}
+donde $v$ es la velocidad configurada como fracción del recorrido por segundo, $T=0{,}2$~s es el periodo de control, y $q_i^{\min}$, $q_i^{\max}$ son los límites calibrados del eje. El objetivo además se recorta según el nivel pedido y un cierre máximo. El cierre se reporta como $(q_i-q_i^{\min})/(q_i^{\max}-q_i^{\min})\times100$. Al alcanzar el objetivo, el validador envía \texttt{S}. Los estados intermedios de la mano surgen, por tanto, de acumular pasos acotados; no son clases del clasificador.
+
+\section{\uppercase{Metodología experimental}}
+
+\subsection{Captura de datos guiada}
+
+\noindent Una interfaz de MATLAB dedicada guía cada sesión. Antes de conectar, una ficha del participante registra un código seudónimo, el brazo, el rango de edad, el perímetro del antebrazo, la distancia del codo al brazalete, el tiempo de calentamiento y la fatiga percibida, y exige el consentimiento informado y una verificación de la colocación. El brazalete se coloca en la parte más gruesa del antebrazo con el logo en la cara externa (dorsal), alineado con el dedo medio. El brazo va junto al cuerpo, con el codo a 90$^\circ$ y el pulgar hacia arriba (Figura~\ref{fig:posture}). Una animación del gesto pedido, sincronizada con la grabación, acompaña las consignas escritas y sonoras.
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=\textwidth]{figs/posture.pdf}
+  \caption{Postura de captura estandarizada que la interfaz muestra a los participantes: brazo junto al cuerpo, codo a 90$^\circ$, pulgar hacia arriba y logo del brazalete en la cara dorsal, alineado con el dedo medio. (a) Reposo con los dedos ligeramente flexionados; (b) abrir sostenido; (c) cerrar sostenido. (Rótulos en inglés.)}
+  \label{fig:posture}
+\end{figure*}
+
+Una sesión contiene una calibración de reposo de 5~s seguida de cinco repeticiones de cuatro tipos de ensayo: \textit{abrir}, \textit{cerrar}, \textit{cerrar y luego abrir} y \textit{abrir y luego cerrar}. Cada ensayo empieza con 2~s de reposo. Luego los gestos simples se mantienen 3~s y las inversiones duran 2~s por dirección, lo que da 21 ensayos de 5 a 6~s cada uno. Después de cada ensayo, la interfaz calcula una relación de activación
+\begin{equation}
+\rho = \frac{\mathrm{RMS}(\text{gesto})}{\mathrm{RMS}(\text{reposo previo})},
+\label{eq:rho}
+\end{equation}
+excluyendo los primeros 0,3~s después de la consigna para dar tiempo de reacción. Los ensayos con $\rho<1{,}5$ se marcan como débiles y normalmente se repiten. Las etiquetas son la consigna dada al participante, no una medición de la flexión de los dedos.
+
+\subsection{Datos disponibles al momento del envío}
+
+\noindent Al momento de escribir, el conjunto de datos contiene dos sesiones completas de un participante (P001, brazo derecho), grabadas en días distintos (Tabla~\ref{tab:data}). La sesión S1 usó un protocolo anterior con gestos de 2~s, grabado antes de estandarizar la postura y la colocación. La sesión S2 usó el protocolo estandarizado, y sus 20 ensayos de gesto pasaron el control de calidad, con relaciones de activación entre 3,9 y 9,1. Se excluyó una sesión piloto corta de tres ensayos. La captura con diez participantes está en curso (Sección~\ref{sec:discussion}).
+
+\begin{table}[!t]
+\caption{Sesiones usadas en este estudio (participante P001). Las ventanas son segmentos de 200~ms sin solapamiento con una sola etiqueta válida.}\label{tab:data} \centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccc}
+  \toprule
+  Sesión & Protocolo & Ensayos & Ventanas \\
+  \midrule
+  S1 & anterior (gestos de 2~s) & 21 & 357 \\
+  S2 & estandarizado (3~s) & 21 & 454 \\
+  \bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Evaluación}
+
+\noindent \textit{Fuera de línea.} Primero se evaluó el clasificador dentro de S1, entrenando con las repeticiones 1--4 y probando con la repetición 5, como en el script de entrenamiento original. Para medir la generalización a una sesión nueva, cada variante se entrenó luego con una sesión y se probó con la otra (dejando fuera una sesión, dos pliegues), usando la repetición 4 de la sesión de entrenamiento para la parada temprana. Se reportan el recall macro sobre las tres clases, la exactitud en las ventanas de movimiento (abrir y cerrar) y una exactitud por gesto que toma el voto mayoritario de todas las ventanas de cada tramo de gesto, parecido a la votación usada en vivo.
+
+\textit{En vivo.} Se compararon dos sesiones de uso libre con el brazalete en vivo, el planificador LLM y el simulador. La primera usó el checkpoint entrenado solo con S1; la segunda, un checkpoint reentrenado con S1 y S2 durante cuatro épocas (la mediana de las épocas elegidas en los pliegues entre sesiones). Ambas usaron $p_{\min}=0{,}5$ y un agente servido por LM Studio (Llama~3.2 3B Instruct) en un computador de escritorio con CPU Ryzen~5 3400G y GPU GeForce GTX~1660 SUPER. Sin un protocolo con consignas, estas sesiones miden la confianza, la fluidez y la latencia, pero no la exactitud.
+
+\section{\uppercase{Resultados}}
+\label{sec:results}
+
+\subsection{Exactitud dentro de la sesión}
+
+\noindent En la repetición reservada de S1, el modelo combinado clasificó correctamente 33 de 34 ventanas de movimiento (97,1\%) y 79 de 80 ventanas en total (98,8\%). Sin la rama de características, la rama Time-LLM sola clasificó correctamente 19 de 34 ventanas de movimiento (55,9\%).
+% PENDIENTE(autor): las notas del proyecto mencionan una línea base con 32/34 (94,1 %); describirla aquí si se incluye.
+Con $p_{\min}=0{,}5$, 32 de las 34 ventanas de movimiento superaron el umbral de confianza. Estos números provienen de una sola sesión y, por tanto, sobreestiman el desempeño en sesiones nuevas.
+
+\subsection{Generalización entre sesiones}
+
+\noindent La Figura~\ref{fig:cross} y la Tabla~\ref{tab:recall} muestran los resultados dejando fuera una sesión. Pasar a una sesión no vista redujo la exactitud en movimiento del modelo combinado de 97,1\% a 84,2\% (media de dos pliegues). La rama de características sola fue la variante más precisa (recall macro 0,92, exactitud en movimiento 0,89), el modelo combinado quedó cerca (0,89 y 0,84) y la rama Time-LLM sola fue claramente más débil (0,79 y 0,71). La votación mayoritaria por gesto recuperó parte de la pérdida y llegó a 0,93 para el modelo combinado.
+
+\begin{figure}[!t]
+  \centering
+  \includegraphics[width=\columnwidth]{figs/cross_session.pdf}
+  \caption{Resultados dejando fuera una sesión, un participante. Las barras muestran la media de los dos pliegues y los puntos cada pliegue. Variantes: combinado (desplegado), solo rama Time-LLM y solo rama de características. (Rótulos en inglés.)}
+  \label{fig:cross}
+\end{figure}
+
+El tipo de error importa en una prótesis. En el modelo combinado, el 9,8\% de las ventanas de movimiento se leyó como reposo, un error recuperable que solo retrasa el movimiento, mientras que el 5,7\% se asignó a la dirección contraria. Esa tasa de dirección contraria fue del 1,8\% para la rama de características y del 17,3\% para la rama Time-LLM sola. Todas las variantes reconocieron el reposo casi perfectamente (recall de 0,96 a 0,997). Entrenar un pliegue tomó alrededor de 1~s para la rama de características y de 84 a 198~s para el modelo combinado en la CPU.
+
+\begin{table}[!t]
+\caption{Recall por clase y tipos de error en la sesión no vista, sumando ambos pliegues (811 ventanas). Contraria: ventanas de movimiento asignadas a la dirección opuesta.}\label{tab:recall} \centering
+\small
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccc}
+  \toprule
+  Variante & Abrir & Reposo & Cerrar & Contraria \\
+  \midrule
+  Combinado & 0,83 & 1,00 & 0,86 & 5,7\% \\
+  Solo Time-LLM & 0,70 & 0,96 & 0,69 & 17,3\% \\
+  Solo características & 0,91 & 1,00 & 0,87 & 1,8\% \\
+  \bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Sesiones en lazo cerrado}
+
+\noindent La Tabla~\ref{tab:live} compara las dos sesiones en vivo. Con el checkpoint de una sola sesión, la confianza mediana fue 0,53, solo el 61,5\% de los ciclos alcanzó $p_{\min}=0{,}5$ y el reposo se predijo en un único ciclo, de modo que la mano rara vez se movía y rara vez se detenía al relajar. El checkpoint reentrenado con ambas sesiones elevó la confianza mediana a 0,94, con el 97,3\% de los ciclos sobre el umbral. Reconoció el reposo, produjo 53 movimientos de la mano y 14 cambios de dirección en 103~s, y retuvo solo 2 ciclos por baja confianza, frente a 36 con el checkpoint anterior. De los 13 niveles objetivo pedidos por el agente, se alcanzaron 9. Los otros cuatro se detuvieron entre 20 y 80\% de cierre porque el usuario relajó antes de completar el recorrido; es el comportamiento continuo previsto, no una falla de validación. El agente respondió 14 de 15 consultas con una llamada válida y agotó el tiempo una vez; sus objetivos se reutilizaron 39 veces sin nuevas consultas.
+
+\begin{table}[!t]
+\caption{Sesiones en vivo con el planificador LLM y el simulador. Los votos requeridos fueron distintos (3 y 2), lo que también afecta al número de movimientos.}\label{tab:live} \centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcc}
+  \toprule
+  & Modelo S1 & Modelo S1+S2 \\
+  \midrule
+  Duración (s) / ciclos & 68 / 96 & 103 / 146 \\
+  Confianza mediana & 0,53 & 0,94 \\
+  Ciclos con $p\ge0{,}5$ & 61,5\% & 97,3\% \\
+  Ciclos con reposo predicho & 1 & 9 \\
+  Movimientos de la mano & 14 & 53 \\
+  Cambios de dirección & 3 & 14 \\
+  Retenidos (baja confianza) & 36 & 2 \\
+  Llamadas válidas (LLM) & 4/5 & 14/15 \\
+  \bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Latencia}
+
+\noindent La Tabla~\ref{tab:lat} resume los tiempos de la sesión más reciente. La inferencia del clasificador, incluida la llamada MATLAB--Python, tuvo una mediana de 58,5~ms, y los ciclos sin consulta al agente, una mediana de 176~ms, dentro del periodo de 200~ms. La decisión del agente tuvo una mediana de 1,73~s (percentil 95: 1,86~s), un orden de magnitud por encima de los 300~ms de tiempo de respuesta que suelen considerarse aceptables para el control mioeléctrico \cite{Englehart2003}. Como el agente se consulta una vez por gesto y la ruta basada en reglas no necesita consultas, esta latencia retrasa el inicio de un gesto nuevo, pero no la detención de la mano.
+
+\begin{table}[!t]
+\caption{Latencia de la sesión en vivo con el modelo S1+S2 (146 ciclos, 15 consultas al agente).}\label{tab:lat} \centering
+\small
+\begin{tabular}{lcc}
+  \toprule
+  Etapa & Mediana & Percentil 95 \\
+  \midrule
+  Inferencia del clasificador & 58,5 ms & 100 ms \\
+  Ciclo sin consulta al agente & 176 ms & -- \\
+  Decisión del agente (LLM) & 1,73 s & 1,86 s \\
+  Carga del modelo (una vez) & 8,4 s & -- \\
+  \bottomrule
+\end{tabular}
+\end{table}
+
+\section{\uppercase{Discusión}}
+\label{sec:discussion}
+
+\noindent \textit{Aporte del modelo de lenguaje.} La ablación muestra que, en este escenario, la mayor parte de la capacidad discriminativa proviene de la rama clásica de características, que igualó o superó al modelo combinado en una sesión no vista y cometió muchos menos errores de dirección contraria. La rama DistilGPT-2 reprogramada, sola, fue claramente más débil. Esto concuerda con la larga trayectoria de las características en el dominio del tiempo en el control mioeléctrico \cite{Hudgins1993} y con las ablaciones de modelos de pronóstico basados en LLM, en las que quitar el modelo de lenguaje no redujo la exactitud \cite{Tan2024}. Sugiere que, con dos capas congeladas, un vocabulario fijo y un prompt de una sola estadística, la ruta del modelo de lenguaje actúa más como un codificador no lineal adicional que como una fuente de conocimiento transferible. Los siguientes pasos son probar prototipos aprendidos sobre el vocabulario completo y prompts más ricos, como en \cite{Jin2024}. Los datos de varios sujetos mostrarán si el orden de las variantes se mantiene entre personas.
+
+\textit{Generalización.} La caída de la exactitud al pasar de dentro de la sesión a entre sesiones confirma que los resultados de una sola sesión sobreestiman el desempeño real \cite{WangX2024}. Entrenar con dos sesiones cambió el comportamiento en vivo más que cualquier otra modificación que hicimos. Esto respalda la captura en curso con diez participantes, con postura y colocación fijas, y una evaluación que deja fuera participantes completos, en línea con las comparaciones entre usuarios \cite{Eddy2026}.
+
+\textit{Rol y costo del agente.} Mantener la dirección en el clasificador y los límites en el validador significa que una respuesta equivocada o tardía del agente, como mucho, retiene la mano o elige otro nivel; nunca invierte el movimiento ni excede el recorrido. El precio es la latencia: unos 1,7~s por decisión con un modelo de 3B en hardware de consumo. Retener una decisión por gesto mantiene el lazo de 200~ms para el movimiento y la detención, pero el agente aporta valor solo cuando la tarea necesita niveles, retroalimentación o contexto, por ejemplo detenerse en un cierre intermedio. En una tarea continua de abrir y cerrar, el planificador basado en reglas hace el mismo movimiento sin retraso.
+
+\textit{Limitaciones.} Todos los resultados provienen de un participante, dos sesiones y dos sesiones en vivo sin consignas y con distinta configuración de votos, así que son preliminares. Las etiquetas siguen consignas y no movimientos medidos. Falta medir la exactitud en vivo, la fidelidad articular en la prótesis física y una comparación entre el planificador basado en reglas y el agente con un protocolo con consignas. La confianza es una salida softmax y no está calibrada.
+
+\section{\uppercase{Conclusiones}}
+\label{sec:conclusion}
+
+\noindent Presentamos un prototipo completo en el que un clasificador Time-LLM adaptado decodifica la intención de abrir, reposar y cerrar a partir de un brazalete sEMG comercial, y un agente LLM servido localmente planifica el movimiento de la mano mediante herramientas tipadas, con validación determinista y retroalimentación de la posición. En una sesión no vista, el modelo desplegado alcanzó un recall macro de 0,89, mientras que una ablación mostró que la rama de características sEMG sostiene la mayor parte del desempeño. Entrenar con varias sesiones elevó la confianza mediana en vivo de 0,53 a 0,94. La clasificación cabe en el periodo de control de 200~ms, mientras que las decisiones del LLM tardan unos 1,7~s y deben limitarse a una por gesto. El trabajo futuro completará el conjunto de datos de diez participantes con evaluación dejando fuera un sujeto, añadirá ensayos en vivo con consignas para medir la efectividad de las decisiones y la latencia de extremo a extremo, y cuantificará la fidelidad articular en la prótesis Handi.
+
+\section*{\uppercase{Agradecimientos}}
+
+% PENDIENTE(autor): revisar y completar cada punto antes del envío.
+\begin{itemize}
+  \item \textbf{Conflictos de interés:} Los autores no tienen conflictos de interés que declarar en relación con este artículo.
+  \item \textbf{Financiamiento y otros apoyos:} No se recibió financiamiento para el trabajo reportado.
+  \item \textbf{Disponibilidad de datos:} Los registros sEMG contienen datos de participantes y no son públicos; el código está disponible a solicitud a los autores.
+  \item \textbf{Herramientas de IA:} Se usaron herramientas de IA como apoyo en el desarrollo del software y la redacción del borrador; los autores revisaron todo el contenido y son responsables de él.
+\end{itemize}
+
+\bibliographystyle{apalike}
+{\small
+\bibliography{refs}}
+
+\end{document}

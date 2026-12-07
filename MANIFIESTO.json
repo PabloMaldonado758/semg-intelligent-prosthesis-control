@@ -1,18 +1,18 @@
 [
   {
     "file": ".gitignore",
-    "bytes": 452,
-    "sha256": "c2a3ae7478834b4252e31986e66c97835faa8882422591530c2074e59e66337b"
+    "bytes": 471,
+    "sha256": "b757f57f9cd20425a1b70625c0550f6aa1b9aa32d35ddb17c84bf1e1db6de1c2"
   },
   {
     "file": "README.md",
-    "bytes": 5311,
-    "sha256": "7e81b28758f652d5366d5f6c4bc1fc9a2d3f2c6675eca8c7c8a1f648024c6ad1"
+    "bytes": 5743,
+    "sha256": "6b3fbdf929c5263cf4871b0cb18903aa623fba19615aa82c880609e2ff767c01"
   },
   {
     "file": "RECURSOS_LOCALES.md",
-    "bytes": 1532,
-    "sha256": "42f31f89376f3c93463a1066353988a2db30495197b2f30258a0bdbf444e087a"
+    "bytes": 1904,
+    "sha256": "3366b56121e2d60b84df7df18abe42940d63863f4882f9ec8e91f669655f1fef"
   },
   {
     "file": "agent-matlab/.gitignore",
@@ -21,18 +21,23 @@
   },
   {
     "file": "agent-matlab/LICENSE",
-    "bytes": 1086,
-    "sha256": "28b2236c32d836d169700bd24bb3eb5e4e6ac871f31782028efad2eff29f6d71"
+    "bytes": 1065,
+    "sha256": "51fe975f6db6de37a10ecac650ecfbc519bc9e59bc0779686561938e51bed669"
   },
   {
     "file": "agent-matlab/README.md",
-    "bytes": 532,
-    "sha256": "c8ec17923e4012b7739cfde267c616e97e0506131a8e2762a5c42ca46f739d96"
+    "bytes": 529,
+    "sha256": "0d959355e16cbdf87104b2f6720c377c397862a1feb274697cc47b0489ccc7b6"
+  },
+  {
+    "file": "agent-matlab/abrir_entrenamiento_gui.m",
+    "bytes": 947,
+    "sha256": "d49f09fbb21fca40ebc79557af832c626c8ba2becc969a962ba66d651d3169bc"
   },
   {
     "file": "agent-matlab/acquisition/README.md",
-    "bytes": 4372,
-    "sha256": "b99def7fc17f630b649430532a86a298ea776f3f0b97fd52d1f3abeea7bc4a71"
+    "bytes": 7649,
+    "sha256": "870f16008700327b7049870ef5f1f249cebe35ddec0b2b43f75573f121bd6049"
   },
   {
     "file": "agent-matlab/acquisition/build_capture_protocol.m",
@@ -46,13 +51,13 @@
   },
   {
     "file": "agent-matlab/acquisition/dataset_config.m",
-    "bytes": 997,
-    "sha256": "d2d066d0b99debf47d0c2ccbbeebd1be60299a635c55350551bc9e1a8367f178"
+    "bytes": 1211,
+    "sha256": "64f0889a5726636cfab19fbb8c31ae209904c7e3f899a12646f3a8d3a49bc6fc"
   },
   {
     "file": "agent-matlab/acquisition/dataset_gui.m",
-    "bytes": 23251,
-    "sha256": "b9201ebc514970c16e3aea295f9ef25662990f02fd2f02f4d17f2d0c046e5f97"
+    "bytes": 33615,
+    "sha256": "94c4f8128341f20c7c8f91257e660faf678c04610e03c7d962e94e2f42103775"
   },
   {
     "file": "agent-matlab/acquisition/format_myo_trial.m",
@@ -60,14 +65,24 @@
     "sha256": "8b07acd42cf8528a7c27ed6ebb2df94a8477bea54a5c7015bed8d791a7a826b0"
   },
   {
+    "file": "agent-matlab/acquisition/participant_form.m",
+    "bytes": 6463,
+    "sha256": "a84e0624cf758524981605716c3bfdf1d2955daa7b7157a36e18a9e72437b85f"
+  },
+  {
     "file": "agent-matlab/acquisition/save_manual_trial.m",
-    "bytes": 3171,
-    "sha256": "6ef404ec2a70df348f0ad557d808e63040dfbac1f346976bfc264e654975b5b1"
+    "bytes": 3601,
+    "sha256": "772324d2f9462197cc1f40908b1d23e648252fac8b80295c74186ba3787f553a"
   },
   {
     "file": "agent-matlab/acquisition/setup_myo_mex.m",
-    "bytes": 626,
-    "sha256": "b299a8a0475610735d1bfe08f08520695bb73cec0c0b272b62ff084d5f6cba38"
+    "bytes": 1467,
+    "sha256": "f8706a6482c9e6fa02ee13ecdde933e5e8e0e7e70bb60498600ed809fd98a4ba"
+  },
+  {
+    "file": "agent-matlab/acquisition/trial_activation.m",
+    "bytes": 796,
+    "sha256": "18bbfae3a484b30ca42d7d1909667854522c8bb847eeb11818cfd79a93b076d7"
   },
   {
     "file": "agent-matlab/agent_actuator_enabled.m",
@@ -76,13 +91,18 @@
   },
   {
     "file": "agent-matlab/agent_confirm_live_intent.m",
-    "bytes": 1213,
-    "sha256": "979bf0713361b16f9ae17a8b0ba094042cbde8d8d117ebcd60c84947bf0e78bc"
+    "bytes": 1278,
+    "sha256": "43e97efe8baf99beda1808680a91caa72a9bb7057588c72735185862b64e7d2c"
   },
   {
     "file": "agent-matlab/agent_control_session.m",
-    "bytes": 16516,
-    "sha256": "7c0fb4c4a21443f76e79b459b77651beda955750108b515e34de5e37b803ff85"
+    "bytes": 25319,
+    "sha256": "55746babee167077db46640ee0a392bd3b6048f7de96a2684490daa1156482c4"
+  },
+  {
+    "file": "agent-matlab/agent_gesture_latch.m",
+    "bytes": 2629,
+    "sha256": "3dfe3f60aa6c452166b029094ded705792b8d9545814a258e0c2ce82b5d800d2"
   },
   {
     "file": "agent-matlab/agent_hardware_preflight.m",
@@ -91,18 +111,23 @@
   },
   {
     "file": "agent-matlab/agent_list_llm_models.m",
-    "bytes": 298,
-    "sha256": "3834d12b33674dd9c7a2959bf734413bfd8e42a4fe5951dd2f097cc31a2ea6e3"
+    "bytes": 2677,
+    "sha256": "3ef5025106daeec64796fab412106fccdf06dd33374b1d606dcf25a2d09a364e"
   },
   {
     "file": "agent-matlab/agent_llm_probe.m",
-    "bytes": 900,
-    "sha256": "6a5e810a9bf96fb55f25302953ead4f9c3dae8de42d9ba1794515278cc93cd35"
+    "bytes": 1169,
+    "sha256": "07677ebb5b15aea5229e4437aaee6bb6b8a9fe8df0c97b95253c2dad1f02268d"
   },
   {
     "file": "agent-matlab/agent_llm_request.m",
-    "bytes": 2495,
-    "sha256": "8ad902a7f9f218d5cb762e28760a29237234d771c07cd91a0b6f943764b789dd"
+    "bytes": 7629,
+    "sha256": "80d1288ef30076b58b51044a8c19ece694773d08d7544cca49aa05d335620dd6"
+  },
+  {
+    "file": "agent-matlab/agent_lmstudio_prepare.m",
+    "bytes": 5391,
+    "sha256": "f7df4561deefad6ac1e60a6b13fecbdc855ae4d529696953ccd36d08877ad0a9"
   },
   {
     "file": "agent-matlab/agent_probe_endpoint.m",
@@ -116,13 +141,18 @@
   },
   {
     "file": "agent-matlab/agent_select_tool.m",
-    "bytes": 3903,
-    "sha256": "c1e2c705e23b39342319aeb577f4165957986f6ef2c756e3bdac241eb8878b5c"
+    "bytes": 8365,
+    "sha256": "4dc65e34c00b99c4bbddc3debb782f62b4060815488146eb39c85c354df6dd95"
   },
   {
     "file": "agent-matlab/agent_send_frame.m",
     "bytes": 725,
     "sha256": "7392a4bd36603d859c934c38c7b5374edbb5314e79d2df33c1a803702598e5ea"
+  },
+  {
+    "file": "agent-matlab/agent_session_summary.m",
+    "bytes": 8292,
+    "sha256": "08a62b6898ad71409ce58ea48e2b3d17552eabede2829f73b94382d7851a9033"
   },
   {
     "file": "agent-matlab/agent_usb_decode.m",
@@ -146,13 +176,13 @@
   },
   {
     "file": "agent-matlab/agent_validate_tool.m",
-    "bytes": 2561,
-    "sha256": "bc536cd975e2af34bd00ce06944e6515a84f56a9f6544d6f95c7c72ade024462"
+    "bytes": 3626,
+    "sha256": "e736a84c38ca65442d4bfb5e3c5f1d4ef85b5faec5ff0bf078e0a54bd4fabbcc"
   },
   {
     "file": "agent-matlab/analysis/README.md",
-    "bytes": 1035,
-    "sha256": "b0603f4a96ca9d34da2c012c4a114dd7c10f93ebfc88e5c477e639c527e448a7"
+    "bytes": 1041,
+    "sha256": "157c063295cfe510d648f0c70901b294ef1c59c54098f4c8229891bf8dc5a16a"
   },
   {
     "file": "agent-matlab/analysis/audit_dataset.m",
@@ -161,33 +191,43 @@
   },
   {
     "file": "agent-matlab/analysis/predict_direction_time_llm.m",
-    "bytes": 1275,
-    "sha256": "f86f954e5ede5b4a69f9930c1c40cf1f5d47cd17403317b0fd2ac0b4334d124a"
+    "bytes": 1182,
+    "sha256": "18f1a413463d7d59ec3f647c422fb70f51a6353ed51933969fd42bc619a69457"
+  },
+  {
+    "file": "agent-matlab/assets/gestos/README.md",
+    "bytes": 1031,
+    "sha256": "7548c88d6311b9c5faca988ca5ffb6ba34af5c816f5c59b6880ecb59c4c51006"
+  },
+  {
+    "file": "agent-matlab/assets/gestos/generar_gifs_gestos.py",
+    "bytes": 21918,
+    "sha256": "d1b8622447ff0b3ace17567d7a2f45425edc57d95ee066fbd40e436838813bde"
   },
   {
     "file": "agent-matlab/assets/logo-epn-alan-turing.png",
-    "bytes": 72856,
-    "sha256": "42bbc0b7f86137dce917e1dc098af23bdc9ff3b34d91a92fdbdea5b8dbd71d11"
+    "bytes": 72853,
+    "sha256": "826467e5b0f260bc2d0af87bb8a6c9d41866e3abdce6dea350e14de5313eecef"
   },
   {
     "file": "agent-matlab/docs/AGENTE_INTEGRADO.md",
-    "bytes": 3199,
-    "sha256": "cbfb6c9a92ef47a181b02f9ff40cecc7680e501ebc74e1018ea8ccc93fb071c1"
+    "bytes": 8103,
+    "sha256": "21915da7cda3a412972e2edbfcd237c8f31cc14b7e0c709fc4127f6bf5e9342b"
   },
   {
     "file": "agent-matlab/docs/GUI_INTEGRADA.md",
-    "bytes": 4211,
-    "sha256": "8092fd17479d5d43d385226db28157c4451ef06e9070d4fe53e4f70402c3013f"
+    "bytes": 5137,
+    "sha256": "0c36a5d4d1199a65731b2de3590f1eec0629d81bca40803294f7e07c8b0b25a3"
   },
   {
     "file": "agent-matlab/docs/LLM_LATENCIA.md",
-    "bytes": 4961,
-    "sha256": "0dde49322c2cbcb719590f75b50c994f7d93d636b41451931d6221eb298c7fcc"
+    "bytes": 5312,
+    "sha256": "7e33d4b3776f849ff8001fc8856c429de4ce6b602554ffc31586112678ee5538"
   },
   {
-    "file": "agent-matlab/docs/TIME_LLM_V2.md",
-    "bytes": 2351,
-    "sha256": "e151e7f17574b8c9e1ec909fcf73496f8573b4cbff76ede77d10f85af8d9d7e4"
+    "file": "agent-matlab/docs/TIME_LLM.md",
+    "bytes": 6308,
+    "sha256": "0e6aa4d083efd193ff6b88086bdc6df604cebab6a2930bd3741f24dabfd35766"
   },
   {
     "file": "agent-matlab/docs/USB_AGENTE_ORIGINAL.md",
@@ -211,18 +251,23 @@
   },
   {
     "file": "agent-matlab/docs/arquitectura_integral.png",
-    "bytes": 155903,
-    "sha256": "c07dc547dac7d1976ff85e46795f66577bdce64c6128e23f27670df3d51e8499"
+    "bytes": 155902,
+    "sha256": "93dfc59d4b190daef36c2fdf0f1ee2f9b8cc371eacc1a7df6f54ecd005cb3956"
   },
   {
     "file": "agent-matlab/docs/arquitectura_integral.svg",
-    "bytes": 7007,
-    "sha256": "b92dca3a3f780245843e47b40209f20f5331dafb7be1d74dab0e13ddba909b4b"
+    "bytes": 6923,
+    "sha256": "59010595ea9c2c319fc75d3cdb8b238106c1a4f3999917b536336cd67c14ebad"
   },
   {
     "file": "agent-matlab/docs/generate_architecture.py",
     "bytes": 5302,
     "sha256": "67e9e436e9271fb20aec700c825956b19d1268de7332198d530c621877724cab"
+  },
+  {
+    "file": "agent-matlab/entrenar_time_llm_usuarios.m",
+    "bytes": 3209,
+    "sha256": "c18c8c0810c360a36393c3b3c6d6c21017ada4d9fc3b165c37cf8c08c91d6fef"
   },
   {
     "file": "agent-matlab/hardware/decode_usb_diagnostic.m",
@@ -236,33 +281,53 @@
   },
   {
     "file": "agent-matlab/load_replay_trials.m",
-    "bytes": 2103,
-    "sha256": "c5ee9aa5d0b18f5692546632d585aa1e40d2efb27e5590e50b590ab219aad9d7"
+    "bytes": 2776,
+    "sha256": "b36618e1aa24f6cfc479984beb2b9dad75b1c9b6639873410fa6dc8eb2803563"
+  },
+  {
+    "file": "agent-matlab/project_paths.m",
+    "bytes": 13990,
+    "sha256": "148abd15477d99b1a8ae338230f3d33b9f6a8776d9cc483e6f678e5f9ce3202f"
   },
   {
     "file": "agent-matlab/project_python.m",
-    "bytes": 667,
-    "sha256": "c17c2c170389d2acb2bd79124e892c3a94f600703b24c2fcef04d7a0e82e38fc"
+    "bytes": 211,
+    "sha256": "385a9cf445758d67117b2deeab06d3c370b8d3fe4e49504426d92717eb7a2bd4"
   },
   {
-    "file": "agent-matlab/python/evaluate_v2_policy.py",
-    "bytes": 1984,
-    "sha256": "68e252042e59d7d160dbbb85a17bd31556333f80ae6fd848708471820c292245"
+    "file": "agent-matlab/python/dataset_sesiones.py",
+    "bytes": 3531,
+    "sha256": "069c2ac8351a04ee01f3d63e0b672222d6223e855c07b0ebf62f8248a2f2b0a7"
+  },
+  {
+    "file": "agent-matlab/python/evaluate_policy.py",
+    "bytes": 1981,
+    "sha256": "2bdd01de3777c3d36dbc929f08d964e66fb05573454a759009b4a2c53f917a43"
+  },
+  {
+    "file": "agent-matlab/python/gui_entrenamiento.py",
+    "bytes": 36854,
+    "sha256": "d192626e596816091fc1335e29e77b8382274c40932d170af650fc5823e0bc05"
   },
   {
     "file": "agent-matlab/python/time_llm_direction.py",
-    "bytes": 11299,
-    "sha256": "094de4fcbdc6c3410aebbb7ff155b1aa65a3a223a4dc3b6d3c87fa4fda78fc85"
+    "bytes": 6813,
+    "sha256": "7fa988f1cdc311286e44588afa14956e7732bf6e020f549d419565f177721fee"
   },
   {
-    "file": "agent-matlab/python/train_time_llm_v2.py",
-    "bytes": 6035,
-    "sha256": "33f24daaaebefdfe2d98ad9970792961f59179994dd520d69e4807c192d3bf6f"
+    "file": "agent-matlab/python/train_time_llm.py",
+    "bytes": 5982,
+    "sha256": "2d7b43d4431903919136cd6fc29bb0b99c2f22923ab978d91871ffd262eb260a"
+  },
+  {
+    "file": "agent-matlab/python/train_time_llm_usuarios.py",
+    "bytes": 20720,
+    "sha256": "364248ab49ed227277d5bc95bb3a49367ac00975a18bb7f405115dae7bb3e9d3"
   },
   {
     "file": "agent-matlab/run_time_llm.m",
-    "bytes": 9102,
-    "sha256": "384da2c9bc1b40d19c880f5b82e97837a04b5de3c8e88bb14319e1d5ef46907b"
+    "bytes": 10114,
+    "sha256": "7ed82dd4605c0e95ed3bedf814947e8b04b15f066c0f98d59f69b6cc10ef3436"
   },
   {
     "file": "agent-matlab/start_dataset_capture.m",
@@ -271,13 +336,13 @@
   },
   {
     "file": "agent-matlab/start_integrated_gui.m",
-    "bytes": 45739,
-    "sha256": "145bbe92a892218d9482bc8bd5a05aea098bcc0ac9d584b2fc1289cd7c0e4329"
+    "bytes": 86180,
+    "sha256": "462f2421c5e5c8aef6d7eedcef4aa472d53a1d87e0e4d39904068cd668669e25"
   },
   {
     "file": "agent-matlab/time_llm_config.m",
-    "bytes": 2540,
-    "sha256": "a37e16d2326a8d40b489ca1fbe0bf7509e609a17603c2c7aee6c71cf224ec8d9"
+    "bytes": 3837,
+    "sha256": "03e466f8458b8982269a47d57b6b2039e04b8e90290df6f908d07af55499764e"
   },
   {
     "file": "agent-matlab/validate_myo_connection.m",
@@ -286,18 +351,18 @@
   },
   {
     "file": "docs/GUIA_PROGRAMAS.docx",
-    "bytes": 42947,
-    "sha256": "303d5d3d443bf09eee3ca8737364b0931c6865f6d6d74a079c118d61468de52a"
+    "bytes": 44130,
+    "sha256": "098cb46544a82b53445135f9ac8dd0144308d9cde26356870c23214415cdc8a6"
   },
   {
     "file": "docs/GUIA_PROGRAMAS.md",
-    "bytes": 12307,
-    "sha256": "2aadcbc945423004737d559d8216cdb3b0baa260d8b3efb443a85fbd39674914"
+    "bytes": 15281,
+    "sha256": "224359600a155109c5b63241af15d587f783a8ff02f035cae6f1e59d3e46553f"
   },
   {
-    "file": "docs/PRUEBA_CSV_ATIM_V2.md",
-    "bytes": 2789,
-    "sha256": "b879e3a0737d59bbb170ca5b010efa3327ab5f232dde77f502a0ece3d53cec52"
+    "file": "docs/PRUEBA_CSV_TIME_LLM.md",
+    "bytes": 2772,
+    "sha256": "c373b2f36ce4450918a864f9542c4e76705ce9652e8bef2374c7ee738e008d20"
   },
   {
     "file": "iniciar_captura.m",
@@ -306,8 +371,8 @@
   },
   {
     "file": "iniciar_proyecto.m",
-    "bytes": 620,
-    "sha256": "650718a58a296daeaa4970bc8b7cf2f3063c2c776ada230060bee91223bf538a"
+    "bytes": 979,
+    "sha256": "626570d540ffc1ef6eae6c1708f8be0614ac2896cf4c2426fd379f07fd57c96e"
   },
   {
     "file": "prosthesis-code/ESP32Encoder.cpp",
@@ -370,6 +435,11 @@
     "sha256": "0b81718d1cbe8a7696e45a9388c9205272b5e345cd79d0cf1ccfb7a9fd1925e9"
   },
   {
+    "file": "scripts/crear_secuencia_niveles.m",
+    "bytes": 1922,
+    "sha256": "99f67ffb956665723bed29d82018138d46f6eeada6a65cc31ce79ec26cb725fb"
+  },
+  {
     "file": "scripts/iniciar_lector_usb.ps1",
     "bytes": 398,
     "sha256": "374008d9dbe40d077d4babca600dd885d7af53f35c023644ccd4092f45d894df"
@@ -390,9 +460,9 @@
     "sha256": "91a5b1debf7453ccdd6328d356c253a32d9fc212e9311017b7fd36d26bd23f43"
   },
   {
-    "file": "scripts/probar_atim_v2_csv.m",
-    "bytes": 2113,
-    "sha256": "62b27bdc3df54667764329fc19316adedbb53696ce5bb6aa7ef2eb6fa4be2993"
+    "file": "scripts/probar_time_llm_csv.m",
+    "bytes": 2167,
+    "sha256": "d20829ffce0a2bc0e874780e662f714c0212bd8c8cdcad55d4cb87b438af0233"
   },
   {
     "file": "scripts/probar_usb_diagnostico.m",
@@ -450,9 +520,14 @@
     "sha256": "c501fa14dd509de0c5d3a28e531e22c7a3974ae1a2f4abb8c6cae0187be04185"
   },
   {
+    "file": "scripts/verificar_herramientas_flexion.m",
+    "bytes": 16958,
+    "sha256": "ca1d0d3ce7b05b5074653eefdd0a93aa9607662063d95529885922eb6bfd4b6d"
+  },
+  {
     "file": "scripts/verificar_llm_rapido.m",
-    "bytes": 3235,
-    "sha256": "ed8457b6d0e3969a352eb5d25c8e9471a7c56758737d9968bbf7c6dd0e3b6328"
+    "bytes": 3408,
+    "sha256": "5d2226935eadbd5e75417d2b222e2ff1932ef77e68cc82ee823d171c4a15a9ac"
   },
   {
     "file": "scripts/verificar_usb_diagnostico.m",
@@ -656,8 +731,8 @@
   },
   {
     "file": "vendor/MyoMex/LICENSE",
-    "bytes": 1315,
-    "sha256": "1354f57d5962d763b3f909cd0912ee62b294aa0ead8041b0e762c7f94ea6536e"
+    "bytes": 1292,
+    "sha256": "d24c051c4053b1d639d99204b8cef78caae3d501e14d3fa37e0a41a10e2a8e27"
   },
   {
     "file": "vendor/MyoMex/MyoConnectTest/myo_connect_test.cpp",
@@ -691,8 +766,8 @@
   },
   {
     "file": "vendor/MyoMex/MyoMex/example/MyoMexExample_DataContinuity.pdf",
-    "bytes": 28541,
-    "sha256": "9ff3819ada8528e0fa260e8f0b7d7aa870e799988cef0de1ca38609d9703b8f2"
+    "bytes": 28540,
+    "sha256": "dc9244e6cf679596dd1fca7a7505c817bd5e45d42597f8a4ee7efa74788bc666"
   },
   {
     "file": "vendor/MyoMex/MyoMex/gui/MyoDataGUI_Monitor.fig",
@@ -721,8 +796,8 @@
   },
   {
     "file": "vendor/MyoMex/MyoMex/myo_mex/myo_class.hpp",
-    "bytes": 15052,
-    "sha256": "952bf218ab5ee1f320b0d6dccb1abf8b456c502d6dc329ad567cdc2c70806021"
+    "bytes": 14603,
+    "sha256": "ca44682151c556001c0051138c95f41d18bbe1ff7866875d8395dfbba3261f07"
   },
   {
     "file": "vendor/MyoMex/MyoMex/myo_mex/myo_mex.cpp",
@@ -751,48 +826,48 @@
   },
   {
     "file": "vendor/MyoMex/MyoMex/resources/image_pose_double_tap.png",
-    "bytes": 27953,
-    "sha256": "3cfe117ca3e63e1d064a274a638da85b89151cbfd2a5f07b2117248302feca44"
+    "bytes": 27951,
+    "sha256": "c527e84b089788b6132f4fedaa4abeaf5e88c94730b583cb70737c02d9545804"
   },
   {
     "file": "vendor/MyoMex/MyoMex/resources/image_pose_fingers_spread.png",
-    "bytes": 28835,
-    "sha256": "94bfdec9fde5b7ad217f19d35395da41d047d24aa1b050a9d9bd528464d8b371"
+    "bytes": 28834,
+    "sha256": "33f00da6e209b333c7be361de5399c32ad44a8f97c7d81660c395e4110f03cf2"
   },
   {
     "file": "vendor/MyoMex/MyoMex/resources/image_pose_fist.png",
-    "bytes": 26375,
-    "sha256": "a5db50dae89e00c2edad2314ebbce6fabf1ce0e2aa8c249f7089a37bc4173139"
+    "bytes": 26374,
+    "sha256": "2918947b70d6dadcdc4726c22f4eefab7b32ed39a54d04328644dd598866b342"
   },
   {
     "file": "vendor/MyoMex/MyoMex/resources/image_pose_wave_in.png",
-    "bytes": 26987,
-    "sha256": "93ae6bf967a4df6f3fb0e08a26ae8af81f4d8616b3c7dbda2dabad36bab8a225"
+    "bytes": 26986,
+    "sha256": "8c746f9ea8948d451ceb405165d4d72ab789e7d3693dc5995137bfe6d6310c45"
   },
   {
     "file": "vendor/MyoMex/MyoMex/resources/image_pose_wave_out.png",
-    "bytes": 24960,
-    "sha256": "70f2afc6f0489c926bbf05aada0e948c4e8242f2e6ff3ba4fd7007b18a5b7658"
+    "bytes": 24958,
+    "sha256": "1b34ce6f333f39bb622ce2cbda6efa05490de1e29477dcb1ff264eb46156802e"
   },
   {
     "file": "vendor/MyoMex/MyoMex/resources/myo_armband_asm.STL",
-    "bytes": 9880084,
-    "sha256": "bde6fa7a2030ddaaace48054091ae4dc689e0af62155a094c9c6d76018490bde"
+    "bytes": 9880024,
+    "sha256": "562c5ddaa31f0fdf68cfd4beb68f59816a583a84144c458ce72b59842d637070"
   },
   {
     "file": "vendor/MyoMex/MyoMex/resources/myo_armband_asm_v1.wrl",
-    "bytes": 4385508,
-    "sha256": "74966b4cfd1684e029d804c25350c2cd89a540e83b41f3c2f28ed86a37959513"
+    "bytes": 4336604,
+    "sha256": "fb3c0bc670207d10cdf87a161cab704137ed4e0ecc36215f3250dc3527b58c92"
   },
   {
     "file": "vendor/MyoMex/MyoMex/resources/myo_armband_asm_v97.wrl",
-    "bytes": 8960172,
-    "sha256": "729a2b962b4c4ea229d68f4c9c393ca9c265c2519bd5e0e21189f3c3219b72f5"
+    "bytes": 8860143,
+    "sha256": "1f87ba377517366a62e61376b2e8b14da2d71bebfdbc3805f3bfd1bfdd936a70"
   },
   {
     "file": "vendor/MyoMex/MyoMex/simulink/myo_lib.slx",
-    "bytes": 19727,
-    "sha256": "a57fffc76f7252f16bca48451a41f3939433500795e2c9c30986a1af3db0ca26"
+    "bytes": 19726,
+    "sha256": "bc58f9014c413d15d59d0f6550b8ce6f025ae0f4ecde1922fe332918e562d6a6"
   },
   {
     "file": "vendor/MyoMex/MyoMex/simulink/myo_sfun_one_myo_imu.slx",
@@ -811,8 +886,8 @@
   },
   {
     "file": "vendor/MyoMex/MyoMex/simulink/myo_sfun_one_myo_imu_visualization.wrl",
-    "bytes": 336,
-    "sha256": "d689bb1d2deb28fa6c33e39548539e1429354a1c92e2e6e5a7a0db6dcaeab896"
+    "bytes": 317,
+    "sha256": "6516e2cb07ea976aa72f52a4c962dd1ae64149c0edc96075401cb4a0d442f862"
   },
   {
     "file": "vendor/MyoMex/MyoMex/simulink/myo_sfun_param_cb.m",
@@ -821,8 +896,8 @@
   },
   {
     "file": "vendor/MyoMex/MyoMex/simulink/myo_sfun_two_myo_imu.slx",
-    "bytes": 16366,
-    "sha256": "8d76e61dcccececbbd5dbc104783cd62e4e8118100ec944160d8e29a894c9c1a"
+    "bytes": 16365,
+    "sha256": "55ee8401b364ad29beea3e05599184f3584a0dc29e1e76ee0e382bd88c42a812"
   },
   {
     "file": "vendor/MyoMex/MyoMex_Quickstart.m",

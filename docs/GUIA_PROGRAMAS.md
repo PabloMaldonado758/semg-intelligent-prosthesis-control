@@ -5,7 +5,7 @@ Esta guía describe el código propio del repositorio. `vendor/MyoMex` y `simula
 ## Ciclo principal
 
 1. `iniciar_captura.m` abre la captura independiente. `dataset_gui.m` obtiene ocho canales del Myo y guarda tomas revisadas.
-2. `train_time_llm_v2.py` aprende intención de abrir, cerrar o reposar a partir de parches temporales y características. Este único modelo activo se denomina ATIM-v2; el checkpoint privado no se distribuye.
+2. `train_time_llm.py` aprende intención de abrir, cerrar o reposar a partir de parches temporales y características. Es el clasificador Time-LLM del proyecto; el checkpoint privado no se distribuye.
 3. `iniciar_proyecto.m` abre el agente. `agent_control_session.m` o su GUI reciben ventanas sEMG, llaman a la inferencia y proponen una herramienta.
 4. `agent_validate_tool.m` limita la orden. `agent_send_frame.m` la envía al simulador o al transporte configurado. `agent_read_state.m` recupera feedback.
 
@@ -16,7 +16,8 @@ Esta guía describe el código propio del repositorio. `vendor/MyoMex` y `simula
 | `iniciar_proyecto.m` | Añade rutas, comprueba el entorno Python y abre la GUI de control. |
 | `iniciar_captura.m` | Añade solo rutas de adquisición y abre la GUI de captura, sin Python ni Docker. |
 | `agent-matlab/time_llm_config.m` | Define fuente, checkpoint, modelo LLM, límites y destino. Contiene rutas relativas al proyecto para la sesión de ejemplo. |
-| `agent-matlab/project_python.m` | Localiza el ejecutable Python del entorno local compatible con MATLAB. |
+| `agent-matlab/project_python.m` | Devuelve el ejecutable Python detectado por project_paths. |
+| `agent-matlab/project_paths.m` | Detecta una vez Python (torch, transformers) y la caché de DistilGPT-2, guarda las rutas en config_local.json y las reutiliza en cada sesión. |
 | `agent-matlab/start_integrated_gui.m` | Construye las pestañas de control, servidor, señales e historial; coordina inicio, detención y visualización. |
 | `agent-matlab/run_time_llm.m` | Ejecuta el agente desde consola para una configuración dada. |
 
@@ -32,6 +33,9 @@ Esta guía describe el código propio del repositorio. `vendor/MyoMex` y `simula
 | `agent-matlab/acquisition/dataset_gui.m` | Presenta las ocho señales, consignas y tiempo; permite iniciar, detener, repetir y guardar manualmente. |
 | `agent-matlab/acquisition/format_myo_trial.m` | Convierte muestras y tiempos a tabla y calcula indicadores básicos de calidad. |
 | `agent-matlab/acquisition/save_manual_trial.m` | Escribe CSV, MAT y JSON de la toma aceptada; devuelve la fila del manifiesto. |
+| `agent-matlab/acquisition/participant_form.m` | Ficha del participante antes de conectar: código sugerido, colocación del Myo, datos no identificativos y consentimiento obligatorio. |
+| `agent-matlab/acquisition/trial_activation.m` | Relación de activación de una toma (RMS del gesto / RMS del reposo) para detectar gestos débiles. |
+| `agent-matlab/assets/gestos/generar_gifs_gestos.py` | Genera las animaciones GIF de cada gesto (vista lateral, codo a 90°, Myo en la cara externa) que muestra la GUI de captura; duraciones iguales a dataset_config.m. |
 
 El CSV guarda señales y etiquetas de **consigna**, no flexión medida. `session_info.json` y `manifest.csv` guardan el código del participante y el conjunto. Nombre, contacto, autorización firmada y relación código-persona deben permanecer fuera de Git.
 
@@ -43,12 +47,15 @@ El CSV guarda señales y etiquetas de **consigna**, no flexión medida. `session
 | `agent-matlab/analysis/predict_direction_time_llm.m` | Pasa la ventana a Python/PyTorch y recibe dirección, confianza y latencia. |
 | `agent-matlab/agent_control_session.m` | Mantiene estado del ciclo, ventanas, predicciones, órdenes y registro. |
 | `agent-matlab/agent_confirm_live_intent.m` | Revalida la intención de Myo después de una respuesta LLM tardía. |
-| `agent-matlab/agent_select_tool.m` | Aplica el planificador validado o solicita al LLM una acción. |
-| `agent-matlab/agent_llm_request.m` | Prepara petición y esquema para la API de chat compatible. |
+| `agent-matlab/agent_select_tool.m` | Aplica el planificador validado o consulta al LLM (apertura, cierre, flexion(grado), mantener_posicion, leer_codificadores) y traduce su respuesta a una herramienta interna. |
+| `agent-matlab/agent_session_summary.m` | Resume una sesión (decisiones, consultas al LLM, latencias, objetivos alcanzados) y emite el veredicto; se guarda como *_resumen.json junto al CSV. |
+| `agent-matlab/agent_llm_request.m` | Prepara la petición, el contexto de la tarea, el % de cierre de cada dedo y los esquemas de herramientas según la intención. |
+| `agent-matlab/agent_lmstudio_prepare.m` | Configura LM Studio desde MATLAB (API REST v1): carga el modelo con contexto corto, Flash Attention y caché KV en GPU, y descarga los demás LLM. |
+| `agent-matlab/agent_gesture_latch.m` | Mantiene un nivel objetivo por gesto en modo LLM; lo libera al confirmar reposo o al invertir la dirección. |
 | `agent-matlab/agent_llm_probe.m` | Comprueba disponibilidad y respuesta del servidor LLM. |
 | `agent-matlab/agent_list_llm_models.m` | Consulta los identificadores de modelos servidos. |
 | `agent-matlab/agent_probe_endpoint.m` | Comprueba un endpoint de simulador o prótesis. |
-| `agent-matlab/agent_validate_tool.m` | Rechaza argumentos inválidos y aplica límites de velocidad, dirección y posición. |
+| `agent-matlab/agent_validate_tool.m` | Rechaza argumentos inválidos y convierte move_hand y set_flexion en pasos acotados por velocidad, dirección, grado pedido y cierre máximo. |
 | `agent-matlab/agent_actuator_enabled.m` | Consulta la habilitación de cada actuador físico. |
 | `agent-matlab/agent_read_state.m` | Lee posiciones y antigüedad del feedback del destino. |
 | `agent-matlab/agent_send_frame.m` | Envía una trama validada al simulador o al hardware. |
@@ -82,12 +89,19 @@ El LLM remoto elige una herramienta a partir de intención y estado; no sustituy
 | Programa | Qué hace |
 | --- | --- |
 | `agent-matlab/analysis/audit_dataset.m` | Revisa calidad de señales, etiquetas y saturación de una sesión. |
-| `agent-matlab/python/time_llm_direction.py` | Define el adaptador temporal, parches y modelo de dirección. |
-| `agent-matlab/python/train_time_llm_v2.py` | Entrena la variante v2 y guarda checkpoint, predicciones y métricas. |
-| `agent-matlab/python/evaluate_v2_policy.py` | Evalúa umbrales y votos a partir de predicciones v2. |
+| `agent-matlab/python/time_llm_direction.py` | Define el clasificador Time-LLM (adaptador, rama de características) y su carga para MATLAB. |
+| `agent-matlab/python/train_time_llm.py` | Entrena el clasificador Time-LLM y guarda checkpoint, predicciones y métricas. |
+| `agent-matlab/python/train_time_llm_usuarios.py` | Entrena y evalúa el clasificador Time-LLM con n participantes (dejando fuera un participante o una sesión, o con división fija), compara las tres variantes y guarda resultados en resultados/time_llm_usuarios/. |
+| `agent-matlab/entrenar_time_llm_usuarios.m` | Lanza desde MATLAB el entrenamiento con n usuarios usando el Python y la caché de DistilGPT-2 del proyecto. |
+| `agent-matlab/python/gui_entrenamiento.py` | GUI de Python (tkinter) para elegir sesiones y modo de evaluación, lanzar el entrenamiento con n usuarios, seguir el progreso y ver barras y matriz de confusión. |
+| `agent-matlab/python/dataset_sesiones.py` | Busca y describe las sesiones de captura (tomas, gestos débiles, activación, protocolo) sin cargar torch; la usan la GUI y el entrenamiento. |
+| `agent-matlab/abrir_entrenamiento_gui.m` | Abre desde MATLAB la GUI de entrenamiento con el Python y la caché del proyecto. |
+| `agent-matlab/python/evaluate_policy.py` | Evalúa umbrales y votos a partir de las predicciones del clasificador. |
 | `scripts/medir_llm_remoto.m` | Mide latencia del servidor LLM. |
-| `scripts/probar_atim_v2_csv.m` | Reproduce 25 ventanas CSV con ATIM-v2 y el simulador; obliga salida física deshabilitada y genera un registro por etapa. |
-| `scripts/verificar_llm_rapido.m` | Prueba la ruta LLM con respuestas simuladas. |
+| `scripts/probar_time_llm_csv.m` | Reproduce 25 ventanas CSV con el clasificador Time-LLM y el simulador; obliga salida física deshabilitada y genera un registro por etapa. |
+| `scripts/verificar_llm_rapido.m` | Prueba rápida de la ruta LLM con respuestas simuladas: petición, métricas, retenciones, fallos y Ollama. |
+| `scripts/verificar_herramientas_flexion.m` | Prueba con respuestas simuladas las herramientas contextuales, flexion(grado), leer_codificadores, los rechazos y la equivalencia de move_hand. |
+| `scripts/crear_secuencia_niveles.m` | Crea una sesión de reproducción con cierres y aperturas seguidos (ensayos reales de la repetición 5) para probar todos los niveles de la mano. |
 | `scripts/verificar_validacion_myo.m` | Prueba conexión y pérdida de Myo con objetos simulados. |
 | `scripts/usb_reader/test_reader.py` | Prueba el decodificador del lector USB. |
 | `scripts/testsupport/MyoValidationFake.m` | Simula el gestor Myo para probar la conexión y su desconexión. |

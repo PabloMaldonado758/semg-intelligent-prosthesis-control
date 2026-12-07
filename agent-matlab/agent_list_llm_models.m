@@ -1,7 +1,64 @@
-function ids=agent_list_llm_models(chatUrl)
-% Lista los modelos expuestos por una API OpenAI compatible (LM Studio/Ollama).
+function [ids,info]=agent_list_llm_models(chatUrl)
+% Lista los modelos de chat de una API OpenAI compatible (LM Studio/Ollama).
+% info(k): id, loaded (true/false/NaN si el servidor no lo informa),
+% reasoning (modelo de razonamiento) y size_b (miles de millones de parametros).
+% Orden: aptos (sin razonamiento, <=8B) primero y, entre ellos, los cargados.
 root=regexprep(char(chatUrl),'/chat/completions/?$','');
-reply=webread([root '/models'],weboptions('Timeout',3));
-ids=string({reply.data.id});
-ids=ids(strlength(ids)>0);
+server=regexprep(root,'/v1/?$','');
+info=struct('id',{},'loaded',{},'reasoning',{},'size_b',{});
+try
+    % API REST v1 de LM Studio (0.4+): modelos descargados y sus instancias cargadas.
+    reply=webread([server '/api/v1/models'],weboptions('Timeout',3));
+    items=as_cell(reply.models);
+    for k=1:numel(items)
+        item=items{k};
+        if ~strcmp(char(item.type),'llm'), continue; end
+        instances={};
+        if isfield(item,'loaded_instances'), instances=as_cell(item.loaded_instances); end
+        info(end+1)=describe(char(item.key),~isempty(instances)); %#ok<AGROW>
+    end
+    if isempty(info), error('LMStudio:EmptyV1','Sin modelos en v1'); end
+catch
+info=info([]); % descartar resultados parciales de v1
+try
+    % API nativa anterior de LM Studio (v0).
+    reply=webread([server '/api/v0/models'],weboptions('Timeout',3));
+    items=as_cell(reply.data);
+    for k=1:numel(items)
+        item=items{k};
+        if isfield(item,'type') && contains(char(item.type),'embedding'), continue; end
+        loaded=isfield(item,'state') && strcmpi(char(item.state),'loaded');
+        info(end+1)=describe(char(item.id),loaded); %#ok<AGROW>
+    end
+catch
+    reply=webread([root '/models'],weboptions('Timeout',3));
+    items=as_cell(reply.data);
+    for k=1:numel(items)
+        id=char(items{k}.id);
+        if isempty(id) || contains(lower(id),'embed'), continue; end
+        info(end+1)=describe(id,NaN); %#ok<AGROW>
+    end
+end
+end
+if isempty(info), ids=strings(0,1); return; end
+loadedRank=arrayfun(@(m) double(~(isequal(m.loaded,true))),info);
+penalty=arrayfun(@(m) double(m.reasoning)+double(m.size_b>8),info);
+[~,order]=sortrows([penalty(:) loadedRank(:) (1:numel(info))']); % aptos primero, luego cargados
+info=info(order);
+ids=string({info.id});
+end
+
+function m=describe(id,loaded)
+lower_id=lower(id);
+reasoning=~isempty(regexp(lower_id,'qwen3|deepseek-r1|-r1|reason|think|gpt-oss|magistral|qwq','once'));
+size_b=NaN;
+token=regexp(lower_id,'(\d+(\.\d+)?)b(?![a-z])','tokens','once');
+if ~isempty(token), size_b=str2double(token{1}); end
+m=struct('id',id,'loaded',loaded,'reasoning',reasoning,'size_b',size_b);
+end
+
+function items=as_cell(data)
+if isempty(data), items={};
+elseif iscell(data), items=data;
+else, items=num2cell(data); end
 end

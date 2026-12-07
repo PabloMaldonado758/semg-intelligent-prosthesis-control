@@ -15,12 +15,12 @@ if strcmp(c.target,'hardware')&&strcmp(c.hardware_mode,'serial')
 end
 assert(ismember(c.target,{'simulator','hardware'}),'Destino desconocido.');
 assert(ismember(c.source,{'csv','myo_mex'}),'Fuente desconocida.');
-assert(strcmp(c.model_mode,'time_llm'),'Solo ATIM-v2 esta disponible.');
+assert(strcmp(c.model_mode,'time_llm'),'Solo el clasificador Time-LLM esta disponible.');
 if strcmp(c.target,'hardware')
     agent_hardware_preflight(c);
 end
 modelFile=c.model_file;
-assert(isfile(modelFile),'Falta checkpoint ATIM-v2: %s',modelFile);
+assert(isfile(modelFile),'Falta checkpoint Time-LLM: %s',modelFile);
 if strcmp(c.source,'csv')
     trials=load_replay_trials(c.csv_file,c.window_samples);
     cycles=min(c.max_cycles,sum([trials.windows]));
@@ -38,6 +38,9 @@ assert_state(state);
 stopCleanup=onCleanup(@() agent_send_frame('S',c)); %#ok<NASGU>
 rows=cell(cycles,24); used=0; pending=0; votes=0; cursor=0;
 trialIndex=1; trialCycle=0;
+useLatch=strcmp(c.planner_mode,'llm') && ...
+    (~isfield(c,'llm_latch_per_gesture') || c.llm_latch_per_gesture);
+latch=agent_gesture_latch('empty');
 for k=1:cycles
     if isfield(c,'should_stop'), drawnow; end
     if stop_requested(c), break; end
@@ -46,7 +49,7 @@ for k=1:cycles
         if trialCycle>=trials(trialIndex).windows
             agent_send_frame('S',c);
             trialIndex=trialIndex+1; trialCycle=0;
-            pending=0; votes=0;
+            pending=0; votes=0; latch=agent_gesture_latch('empty');
         end
         trialCycle=trialCycle+1;
         idx=(trialCycle-1)*c.window_samples+(1:c.window_samples);
@@ -77,7 +80,20 @@ for k=1:cycles
     applied=0;
     if candidate~=0 && votes>=c.required_votes, applied=candidate; end
     plannerClock=tic;
-    [call,reason]=agent_select_tool(applied,confidence,state,c);
+    latched=false;
+    if useLatch
+        latch=agent_gesture_latch('update',latch,pending,votes,applied,c);
+        latched=agent_gesture_latch('applies',latch,applied);
+    end
+    if latched
+        % Mismo gesto: se reutiliza el objetivo elegido por el LLM.
+        call=latch.call; reason=['Objetivo del gesto, sin nueva consulta: ' latch.reason];
+    else
+        [call,reason]=agent_select_tool(applied,confidence,state,c);
+        if useLatch && ~contains(reason,'no disponible')
+            latch=agent_gesture_latch('store',latch,applied,call,reason);
+        end
+    end
     plannerMs=1000*toc(plannerClock);
     if applied==0
         if direction==0
@@ -97,7 +113,7 @@ for k=1:cycles
         reason='Decision obsoleta: se supero el plazo del ciclo';
     end
     if strcmp(c.source,'myo_mex') && strcmp(c.planner_mode,'llm') && ...
-            strcmp(call.name,'move_hand')
+            ~latched && any(strcmp(call.name,{'move_hand','set_flexion'}))
         confirmationClock=tic;
         [currentIntent,detail]=agent_confirm_live_intent(...
             m,c,modelFile,applied,cursor);
@@ -107,7 +123,7 @@ for k=1:cycles
             reason=['LLM respondio, pero ' detail];
         end
     end
-    if strcmp(c.planner_mode,'llm') && strcmp(call.name,'move_hand')
+    if strcmp(c.planner_mode,'llm') && any(strcmp(call.name,{'move_hand','set_flexion'}))
         stateClock=tic;
         state=agent_read_state(c);
         assert_state(state);
@@ -124,11 +140,15 @@ for k=1:cycles
         frame='S'; arguments=struct();
     end
     validationMs=1000*toc(validationClock);
-    if strcmp(call.name,'move_hand') && strcmp(frame,'S')
+    if any(strcmp(call.name,{'move_hand','set_flexion'})) && strcmp(frame,'S')
+        previousTool=call.name;
         call=struct('name','hold_position','arguments',struct());
         arguments=struct();
         applied=0;
-        if direction<0
+        if strcmp(previousTool,'set_flexion')
+            reason='Grado de flexion pedido ya alcanzado';
+            if useLatch, latch=agent_gesture_latch('reached',latch); end
+        elseif direction<0
             reason='Limite de apertura alcanzado; la mano ya esta abierta';
         else
             reason='Tope de cierre configurado o limite fisico alcanzado';

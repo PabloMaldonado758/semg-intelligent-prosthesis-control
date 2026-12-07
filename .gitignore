@@ -28,6 +28,7 @@
 *.log
 *.zip
 .env
+/config_local.json
 .env.*
 !.env.example
 *.pem
@@ -35,3 +36,6 @@
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Copias de trabajo del asistente
+/Claude outputs/

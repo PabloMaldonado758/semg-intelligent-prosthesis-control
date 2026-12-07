@@ -13,16 +13,21 @@ ignorados por Git; MyoMex conserva su código y licencia incluidos.
 
 El diseño actual de `time_llm_config.m` espera la sesión
 `agent-matlab/dataset/P001/20261028_125439/`, con los checkpoints
-`analysis/time_llm_direction_v2.pt` y el CSV indicado en esa configuración.
+`analysis/time_llm_direction.pt` y el CSV indicado en esa configuración.
 Para otros modelos o sesiones, cambiar las rutas de la configuración.
 
 La inferencia Python requiere la configuración y el tokenizador de DistilGPT-2
-en `models/hf_cache`. Entrenar desde cero también requiere sus pesos base;
+en `models/hf_cache` o en otra caché que `project_paths` detecta y guarda en
+`config_local.json`. Entrenar desde cero también requiere sus pesos base;
 la copia local original no incluye todos esos pesos base.
 
 El SDK se instala/restaura en `vendor/myo-sdk-win-0.9.0`, respetando sus términos.
-Los binarios MEX de MyoMex no se publican en esta distribución; restaurarlos
-desde una instalación compatible o seguir sus instrucciones de compilación.
+Si no está ahí, `setup_myo_mex` llama a `project_paths('myo')`, que lo busca una
+vez (instalación original del proyecto, `C:\myo-sdk*`, carpeta personal) y
+guarda la ruta en `config_local.json`; si no lo encuentra, pide la carpeta.
+Los binarios MEX de MyoMex no se publican en esta distribución. Si existe
+`myo_mex.mexw64` en la instalación original, se copia automáticamente a
+`vendor/MyoMex/MyoMex/myo_mex`; si no, se intenta compilar con `mex`.
 Para usar Myo hay que instalar Myo Connect en Windows.
 
 Los archivos sEMG y resultados locales se excluyeron de esta exportación. Si se

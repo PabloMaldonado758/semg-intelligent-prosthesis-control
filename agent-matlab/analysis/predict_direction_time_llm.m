@@ -2,10 +2,9 @@ function [direction,confidence,elapsedMs,loadMs] = predict_direction_time_llm(ra
 % MATLAB -> Python local compatible -> adaptacion Time-LLM entrenada.
 validateattributes(raw,{'numeric'},{'size',[40 8],'finite'});
 root=fileparts(fileparts(fileparts(mfilename('fullpath'))));
-pythonExe=project_python();
-cacheRoot=strtrim(getenv('ATIM_HF_HOME'));
-if isempty(cacheRoot), cacheRoot=fullfile(root,'models','hf_cache'); end
-setenv('HF_HOME',cacheRoot);
+paths=project_paths();
+pythonExe=paths.python;
+setenv('HF_HOME',paths.hf_home);
 env=pyenv;
 if env.Status=="NotLoaded"
     pyenv('Version',pythonExe);

@@ -1,0 +1,12 @@
+# Fin de linea: el repositorio guarda LF; Windows puede usar CRLF en disco.
+* text=auto
+
+# Binarios: nunca convertir
+*.gif binary
+*.png binary
+*.pdf binary
+*.docx binary
+*.mat binary
+*.pt binary
+*.zip binary
+*.eps binary

@@ -1,6 +1,6 @@
 # Control de prótesis de mano con sEMG
 
-Proyecto MATLAB R2023b para estudiar la apertura, el cierre y el reposo de una mano protésica a partir de ocho canales sEMG del Myo. **ATIM-v2** (Adaptador Time-LLM para Intención Mioeléctrica, versión 2) estima la intención; un planificador validado o un LLM servido por LM Studio/Ollama propone la herramienta, y MATLAB comprueba límites antes de enviar comandos. El simulador 3D permite ensayar el flujo sin hardware.
+Proyecto MATLAB R2023b para estudiar la apertura, el cierre y el reposo de una mano protésica a partir de ocho canales sEMG del Myo. Un **clasificador Time-LLM** (adaptación de Time-LLM para intención mioeléctrica) estima la intención; un planificador validado o un LLM servido por LM Studio/Ollama propone la herramienta, y MATLAB comprueba límites antes de enviar comandos. El simulador 3D permite ensayar el flujo sin hardware.
 
 ## Qué contiene el repositorio
 
@@ -25,7 +25,7 @@ El inventario por archivo y la función de cada programa están en [la guía de 
    ```
 
 3. Restaure los checkpoints, datos de ejemplo y archivos de DistilGPT-2 desde su copia privada. No se incluyen en Git. Ajuste `agent-matlab/time_llm_config.m` si la sesión o los modelos están en otra ruta relativa a `agent-matlab`.
-   Para reutilizar temporalmente un entorno Python y caché de otra instalación, defina `ATIM_PYTHON` con la ruta de `python.exe` y `ATIM_HF_HOME` con la carpeta del caché antes de iniciar MATLAB. La instalación local predeterminada sigue siendo `.venv-matlab` o `.venv-time-llm` según la versión.
+   No hace falta configurar variables de entorno. La primera vez que se ejecuta `iniciar_proyecto`, `project_paths` busca un Python que importe `torch` y `transformers` y una caché que contenga `models--distilgpt2`. Busca en los entornos `.venv*` del repositorio y de las carpetas cercanas, en el último Python usado por MATLAB y en el lanzador `py`. Guarda las rutas en `config_local.json` (ignorado por Git) y en las sesiones siguientes solo lo lee. Si no encuentra algo, pide seleccionarlo una vez. Para volver a detectar: `project_paths('reset')`. Las variables `TIME_LLM_PYTHON` y `TIME_LLM_HF_HOME` siguen siendo opcionales y tienen prioridad.
 4. Para levantar el simulador, en `simulator-prosthesis` ejecute `docker compose up --build -d`; después abra <http://127.0.0.1:8000/>.
 
 ## Ejecutar
@@ -50,20 +50,21 @@ Las tomas quedan en `agent-matlab/dataset/<participante>/<conjunto>_<fecha>/`. C
 
 ## Alcance y evaluación
 
-ATIM-v2 usa parches temporales y DistilGPT-2 congelado; devuelve intención de abrir, cerrar o reposar. Es el único clasificador activo. El LLM remoto, cuando se selecciona, planifica sobre esa intención y el estado, no recibe sEMG cruda ni sustituye la validación local. Los estados intermedios de la mano surgen al integrar pasos de control. La salida física permanece deshabilitada por defecto. Cada ciclo registra tiempos por etapa en CSV; la pestaña Rendimiento los muestra durante la sesión.
+El clasificador Time-LLM usa parches temporales y DistilGPT-2 congelado; devuelve intención de abrir, cerrar o reposar. Es el único clasificador activo. El LLM remoto, cuando se selecciona, planifica sobre esa intención y el estado, no recibe sEMG cruda ni sustituye la validación local. Los estados intermedios de la mano surgen al integrar pasos de control. La salida física permanece deshabilitada por defecto. Cada ciclo registra tiempos por etapa en CSV; la pestaña Rendimiento los muestra durante la sesión.
 
-Las métricas documentadas en [Time-LLM v2](agent-matlab/docs/TIME_LLM_V2.md) provienen de una persona y una sesión. La etiqueta `train`/`validation`/`test` de captura organiza nuevas sesiones, pero el script de entrenamiento actual todavía divide ventanas dentro de una sesión. Una evaluación entre participantes requiere reservar personas completas y modificar el entrenamiento; no debe inferirse generalización de las métricas actuales.
+Las métricas documentadas en [clasificador Time-LLM](agent-matlab/docs/TIME_LLM.md) provienen de una persona y una sesión. La etiqueta `train`/`validation`/`test` de captura organiza nuevas sesiones, pero el script de entrenamiento actual todavía divide ventanas dentro de una sesión. Una evaluación entre participantes requiere reservar personas completas y modificar el entrenamiento; no debe inferirse generalización de las métricas actuales.
 
 ## Verificación y documentos
 
 ```matlab
 addpath('scripts');
 verificar_llm_rapido;
+verificar_herramientas_flexion;
 verificar_control_usb;
 ```
 
 Estas pruebas usan respuestas o transportes simulados. Para la API del simulador: `docker compose --profile test run --rm tests` desde `simulator-prosthesis`. Consulte [agente integrado](agent-matlab/docs/AGENTE_INTEGRADO.md), [GUI](agent-matlab/docs/GUI_INTEGRADA.md) y [simulador](simulator-prosthesis/README.md).
 
-Para repetir la prueba integral de ATIM-v2 con el checkpoint privado, un CSV y el simulador, ejecute `addpath('scripts'); reporte = probar_atim_v2_csv;`. La función fuerza destino simulado y salida física deshabilitada. Consulte el [registro de esta prueba](docs/PRUEBA_CSV_ATIM_V2.md).
+Para repetir la prueba integral del clasificador Time-LLM con el checkpoint privado, un CSV y el simulador, ejecute `addpath('scripts'); reporte = probar_time_llm_csv;`. La función fuerza destino simulado y salida física deshabilitada. Consulte el [registro de esta prueba](docs/PRUEBA_CSV_TIME_LLM.md).
 
 MyoMex conserva su licencia de terceros. Este repositorio no añade una licencia global a los componentes propios.

@@ -1,0 +1,314 @@
+\documentclass[a4paper,twoside]{article}
+
+\usepackage{epsfig}
+\usepackage{subcaption}
+\usepackage{calc}
+\usepackage{amssymb}
+\usepackage{amstext}
+\usepackage{amsmath}
+\usepackage{amsthm}
+\usepackage{multicol}
+\usepackage{pslatex}
+\usepackage{apalike}
+\usepackage{algorithm2e}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage[bottom]{footmisc}
+\usepackage{SCITEPRESS}     % Please add other packages that you may need BEFORE the SCITEPRESS.sty package.
+
+\begin{document}
+
+\title{Myoelectric Intent Decoding with an Adapted Time-LLM and a Tool-Calling LLM Agent for Prosthetic Hand Control}
+
+% TODO(author): complete co-authors, ORCID iDs, affiliations and e-mail addresses.
+\author{\authorname{Pablo Maldonado\sup{1}\orcidAuthor{0000-0000-0000-0000} and Second Author Name\sup{1}\orcidAuthor{0000-0000-0000-0000}}
+\affiliation{\sup{1}Escuela Polit\'ecnica Nacional, Quito, Ecuador}
+\email{\{first\_author, second\_author\}@epn.edu.ec}
+}
+
+\keywords{Surface Electromyography, Prosthetic Hand, Time-LLM, Large Language Models, Tool Calling, Myoelectric Control, Agents.}
+
+\abstract{Pattern-recognition control of hand prostheses decodes intent from surface electromyography (sEMG), but robustness across sessions and the way decisions reach the actuators remain open problems. This paper presents an open, end-to-end system that classifies open, rest and close intent from an eight-channel Myo armband with an adapted Time-LLM classifier (patch reprogramming, prompt-as-prefix and a frozen two-layer DistilGPT-2 plus an sEMG feature branch), and plans hand motion with a locally served LLM agent that calls typed tools (\texttt{cierre}, \texttt{apertura}, \texttt{flexion}, \texttt{mantener\_posicion}). The sEMG classifier always fixes the direction; the agent only chooses the target level, receives measured position feedback, and every command passes a deterministic MATLAB validator before reaching a 3D simulator or the Handi prosthesis. With one participant and two sessions, leave-one-session-out evaluation gave a macro recall of 0.89 for the deployed model, 0.79 for the Time-LLM branch alone and 0.92 for the feature branch alone. Retraining on both sessions raised median live confidence from 0.53 to 0.94. Classifier inference had a median of 58.5 ms, whereas an LLM decision took about 1.7 s, which motivated one agent query per gesture.}
+
+\onecolumn \maketitle \normalsize \setcounter{footnote}{0} \vfill
+
+\section{\uppercase{Introduction}}
+\label{sec:introduction}
+
+\noindent About 65 million people live with an amputation, and 38.7\% of these amputations involve the upper limb, with a higher incidence in developing countries \cite{Zea2026}. For most of them a functional prosthesis remains out of reach. In some low- and middle-income countries only 3\% of the people who need assistive products have access to them, and cost is among the main barriers \cite{WHO2022}. Access, however, is only half of the problem. Among traumatic upper-limb amputees treated in Austria between 1996 and 2016, 44\% rejected their prosthesis, and the rejection rate did not change for those amputated after 2006, despite a decade of technical progress \cite{Salminger2022}. Recent reviews attribute abandonment to weight, comfort and a control that is not reliable enough for daily use \cite{Collu2025}.
+
+Myoelectric control is at the centre of this reliability problem. A pattern-recognition controller learns to map windows of surface electromyography (sEMG) to hand actions, but the mapping drifts when the electrodes shift, when the user changes, or from one day to the next, so the system must be recalibrated \cite{WangX2024}. Deep learning has narrowed the gap. On EMG-EPN-612, a public Myo armband dataset with 612 users \cite{EMGEPN6122020}, recurrent and transformer models reached about 93\% accuracy on 122 users unseen during training \cite{Eddy2026}. Other work treats intent detection as streaming segmentation, to obtain fast and stable decisions that a device can follow \cite{WangR2025}.
+
+In Ecuador, the Artificial Intelligence and Computer Vision Research Lab ``Alan Turing'' of the Escuela Polit\'ecnica Nacional (EPN) has pursued the same goals with an emphasis on cost. Besides publishing EMG-EPN-612, the lab has developed transformer models for real-time gesture recognition \cite{Macias2025}, a simulator for prosthetic hands \cite{Saavedra2025}, and low-cost 3D-printed and soft prosthetic hands controlled by reinforcement learning \cite{Zea2026,AyalaTipan2026}. These studies also show what remains open. A policy trained in simulation could not yet operate each finger reliably on the physical hand, and cross-subject generalization had not been evaluated \cite{AyalaTipan2026}. The Handi prosthesis used in this work belongs to this low-cost line of prototypes.
+
+Large language models (LLMs) open two new directions for such systems. First, frozen LLMs have been reused as backbones for time series. Time-LLM reprograms signal patches into the embedding space of a frozen language model and guides it with a textual prompt \cite{Jin2024}, and recent surveys catalogue many similar adaptations \cite{ZhangX2024}, including the recognition of activities from sEMG \cite{WangM2026}. Their value is debated: ablations on forecasting benchmarks found that removing the LLM from such models did not hurt accuracy \cite{Tan2024}. Second, LLMs can act on the world by calling typed tools \cite{Schick2023,Yao2023} or by composing robot skills and control programs \cite{Ahn2022,Liang2023}. Clinicians, researchers and manufacturers have called for prosthesis interaction that is more personalized and less cognitively demanding, possibly mediated by LLMs \cite{Kranz2026}. No study, to our knowledge, has tested a time-series LLM and a tool-calling LLM agent together in the real-time control loop of a low-cost prosthesis, measuring both their contribution and their latency.
+
+This paper takes that step on the Handi platform. A Myo armband feeds an adapted Time-LLM classifier, a local LLM agent turns each recognized intent into a hand action through typed tools, and a deterministic validator keeps the authority over motion. Its contributions are:
+\begin{itemize}
+\item an adaptation of Time-LLM from forecasting to three-class sEMG intent classification (open, rest, close), with a parallel sEMG feature branch, and an ablation that measures what each branch contributes on an unseen session;
+\item a tool-calling LLM agent whose tools are hand actions, in which the classifier fixes the direction, the agent chooses only the target level, receives measured position feedback in its prompt, and is queried once per gesture to contain latency;
+\item an open MATLAB--Python implementation with a deterministic validator, a 3D simulator and support for the original Handi firmware, together with a guided capture protocol and per-session metrics;
+\item preliminary offline and closed-loop results that quantify cross-session degradation, the effect of multi-session training, and the latency budget of each stage.
+\end{itemize}
+
+\section{\uppercase{Related Work}}
+
+\subsection{Robust Myoelectric Intent Decoding}
+
+\noindent Time-domain features such as the mean absolute value, waveform length, zero crossings and slope sign changes \cite{Hudgins1993} remain strong inputs for lightweight classifiers, and continuous classification of short windows made real-time control possible \cite{Englehart2003}. Current research focuses on robustness. Calibration burdens arise from electrode shift, from differences between users and from day-to-day changes; transfer learning, domain adaptation and multi-session training are the main remedies \cite{WangX2024}. Cross-user benchmarks on EMG-EPN-612 suggest that, given enough users, the choice among temporal architectures matters less than modelling the whole gesture \cite{Eddy2026}. For device control, latency and the stability of the decision stream matter as much as accuracy \cite{WangR2025}.
+
+\subsection{Low-Cost Prostheses and Learned Control}
+
+\noindent Lowering the cost of a prosthesis requires inexpensive hardware and control that adapts to the user. The EPN group combines 3D printing, open datasets and learning-based control. Transformer encoders improved real-time gesture recognition on EMG-EPN-612 \cite{Macias2025}; a simulator supports the development of controllers before hardware tests \cite{Saavedra2025}; and reinforcement-learning agents, trained offline or with the user in the loop, have operated low-cost rigid and soft hands \cite{AyalaTipan2026,Zea2026}. In these systems a learned model maps signals directly to motor commands. Our work keeps a simple classifier for intent, adds a language-model planning layer, and leaves the final command to deterministic code.
+
+\subsection{Language Models for Signals and Control}
+
+\noindent Time-LLM keeps the language model frozen and learns only a light interface: patch embedding, reprogramming onto text prototypes by cross-attention, a prompt-as-prefix with task context and input statistics, and an output projection \cite{Jin2024}. One Fits All applied a frozen GPT-2 to classification and other time-series tasks \cite{Zhou2023,Radford2019}, and LLM-sEMG maps sEMG into a learned token sequence so that an LLM can recognize activities \cite{WangM2026}. Against this trend, Tan et al. showed that simple attention or patching baselines matched LLM-based forecasters at a fraction of the cost \cite{Tan2024}, which makes ablation essential. On the action side, Toolformer and ReAct let LLMs call external tools \cite{Schick2023,Yao2023}, SayCan grounds the choice among robot skills in their estimated feasibility \cite{Ahn2022}, and Code as Policies generates robot control code \cite{Liang2023}. Our agent follows this pattern, but grounding comes from the sEMG classifier and from a validator that can reject any call.
+
+Table~\ref{tab:related} contrasts the most relevant studies along the variables that matter for a deployable controller.
+
+\begin{table*}[!t]
+\caption{Comparison of related work. Gen.: generalization tested on data not seen in training. --: not addressed in the cited work.}\label{tab:related} \centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}p{2.1cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{2.0cm}>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}p{2.1cm}>{\raggedright\arraybackslash}p{1.9cm}}
+  \toprule
+  Work & Input data & Model / method & Gen. tested & Role of LLM & Actuation & Latency / safety \\
+  \midrule
+  \cite{Eddy2026} & Myo sEMG, 612 + new users & LSTM, BiLSTM, GRU, transformer & cross-user (122 unseen users) & -- & offline & -- \\
+  \cite{WangR2025} & sEMG streams & masked-modeling segmentation & zero-shot cross-subject & -- & intended for devices & latency and stability metrics \\
+  \cite{Macias2025} & Myo sEMG, EMG-EPN-612 & transformer encoder & -- & -- & -- & real-time recognition \\
+  \cite{AyalaTipan2026} & sEMG, 12 participants & TD3 reinforcement learning & not evaluated & -- & 3D-printed hand, DC motors & -- \\
+  \cite{Zea2026} & sEMG & human-in-the-loop RL & -- & -- & low-cost soft hand & -- \\
+  \cite{Jin2024} & benchmark time series & Time-LLM reprogramming & few- and zero-shot & frozen backbone & -- & -- \\
+  \cite{Tan2024} & forecasting benchmarks & ablation of LLM forecasters & -- & found removable & -- & cost vs. accuracy \\
+  \cite{WangM2026} & sEMG (GRABMyo, NinaPro DB2) & sEMG tokens to LLM & -- & recognizer & -- & -- \\
+  \cite{Ahn2022,Liang2023} & language, robot state & LLM selects skills or writes code & new instructions & planner & real robots & affordance grounding \\
+  \midrule
+  This work & Myo sEMG, 1 user, 2 sessions (10 users ongoing) & adapted Time-LLM + feature branch; tool-calling agent & cross-session, with ablation & backbone and tool-calling planner & Handi prosthesis and 3D simulator & per-stage latency; deterministic validator \\
+  \bottomrule
+\end{tabular}
+\end{table*}
+
+
+\section{\uppercase{System Overview}}
+
+\noindent Figure~\ref{fig:arch} shows the architecture. A Myo armband streams eight sEMG channels at 200~Hz to MATLAB R2023b through the MyoMex wrapper; the same loop can replay recorded CSV trials. Every control period of 200~ms the most recent window of 40 samples $\times$ 8 channels is classified by the Time-LLM classifier, which runs in PyTorch inside MATLAB through \texttt{pyenv} and is loaded once per session. An intent gate converts the stream of predictions into authorized intents. A planner turns each authorized intent into a tool call, either with a rule-based baseline or with the LLM agent, and a validator converts the call into a bounded actuator command. Each cycle logs predictions, decisions, positions and the latency of every stage to CSV; a session summary with a verdict is written at the end.
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=\textwidth]{figs/architecture.pdf}
+  \caption{System architecture. (a) Guided capture and training produce a classifier checkpoint. (b) In the MATLAB loop the classifier proposes an intent, the gate authorizes it, the planner (rules or LLM agent) selects a tool and the validator bounds the resulting command. (c) Position telemetry closes the loop and is fed back to the agent prompt.}
+  \label{fig:arch}
+\end{figure*}
+
+Two actuation targets share the same command format: a line \texttt{A..F} with one target position per axis, or \texttt{S} to stop. The first target is a containerised 3D hand simulator that accepts commands over HTTP and reports a computed position. The second is the Handi prosthesis, a low-cost prototype of the Alan Turing Lab at EPN.
+% TODO(author): cite the publication that describes the Handi prototype, if any. It is driven by an ESP32 microcontroller with five DC motors with quadrature encoders (axes A--D and F) and one hobby servo (axis E) without position feedback, reachable over Wi-Fi HTTP or USB. The original firmware was not modified. Because axis E has no encoder, it is held fixed during automatic control, and physical output is disabled by default.
+
+\section{\uppercase{Time-LLM Intent Classifier}}
+
+\subsection{Architecture}
+
+\noindent Figure~\ref{fig:model} summarizes the classifier. A window $\mathbf{X}\in\mathbb{R}^{40\times 8}$ is standardized with the per-channel mean and deviation of the training set. The Time-LLM branch splits it into seven overlapping patches of 10 samples with stride 5, flattens each patch across channels ($10\times 8=80$ values) and embeds it linearly into the 768-dimensional space of DistilGPT-2 \cite{Sanh2019}. A four-head cross-attention layer reprograms the patch embeddings, using as keys and values the frozen word embeddings of a short domain vocabulary (\textit{muscle, hand, forearm, open, close, relax, movement, reversal, electromyography, signal, time series, intent}). The prompt-as-prefix is the tokenized sentence ``Myo eight-channel EMG. Infer open, relax or close intention. RMS $r$.'', where $r$ is the root mean square of the window. The prompt embeddings and the seven reprogrammed tokens are processed by the first two transformer layers of the frozen DistilGPT-2. The last seven hidden states are averaged and mapped to three logits by a layer-normalized linear head.
+
+\begin{figure}[!t]
+  \centering
+  \includegraphics[width=\columnwidth]{figs/model.pdf}
+  \caption{Adapted Time-LLM classifier. Only the patch embedding, the reprogramming attention and the two heads are trained; DistilGPT-2 stays frozen.}
+  \label{fig:model}
+\end{figure}
+
+A feature branch computes, for each channel $c$ of the mean-removed window $x_c[n]$, $n=1,\dots,N$ with $N=40$, five classical descriptors \cite{Hudgins1993}:
+\begin{align}
+\mathrm{MAV}_c &= \tfrac{1}{N}\textstyle\sum_{n} |x_c[n]|, \label{eq:mav}\\
+\mathrm{RMS}_c &= \big(\tfrac{1}{N}\textstyle\sum_{n} x_c[n]^2\big)^{1/2}, \\
+\mathrm{WL}_c &= \tfrac{1}{N-1}\textstyle\sum_{n} |x_c[n{+}1]-x_c[n]|,
+\end{align}
+together with the fraction of zero crossings (ZC) and of slope sign changes (SSC). The resulting 40 features pass through a layer normalization, a 64-unit GELU layer with dropout 0.1 and a linear output. The logits of both branches are summed and a softmax gives the intent $\hat{y}\in\{-1,0,+1\}$ (open, rest, close) and its confidence $p$.
+
+\subsection{Differences from the Original Time-LLM}
+
+\noindent The adaptation keeps patching, reprogramming against word embeddings, the prompt-as-prefix and a frozen backbone, but differs from \cite{Jin2024} in four ways. It classifies instead of forecasting. It uses two layers of DistilGPT-2 instead of a multi-billion-parameter model, so that inference fits in the 200~ms control period on a desktop CPU. Its text prototypes are a fixed domain vocabulary instead of prototypes learned from the full vocabulary. Its prompt carries a single statistic. The feature branch makes the model a hybrid; Section~\ref{sec:results} measures what each branch contributes.
+
+\subsection{Training}
+
+\noindent Windows are cut without overlap from each trial. A window is kept only if all its samples share one label and none lies within 0.3~s of a cue change. The loss is a class-weighted cross-entropy optimized with AdamW (learning rate $3\cdot10^{-4}$, or $10^{-3}$ for the feature-only variant, weight decay 0.01, batch 16). The number of epochs is selected by early stopping on held-out validation data (at most 16 epochs, patience 4), and the weights of the best epoch are kept. Normalization statistics are computed on training data only. A multi-subject script evaluates with leave-one-subject-out, leave-one-session-out or a fixed participant split, and compares three variants on the same folds: the deployed combined model, the Time-LLM branch alone and the feature branch alone.
+
+\section{\uppercase{LLM Agent with Tool Calling}}
+
+\subsection{Intent Gate}
+
+\noindent A prediction becomes an authorized intent only when its confidence reaches a minimum $p_{\min}$ (0.5 by default) and the same non-rest class is observed in $k$ consecutive cycles (2 or 3 in our sessions). When the agent answers, the latest window is classified again, and the decision is discarded if the classifier now reports a different intent with sufficient confidence. A rest prediction confirmed for $k$ cycles releases the current gesture.
+
+\subsection{Tools and Prompt}
+
+\noindent The agent is served locally by LM Studio through its OpenAI-compatible chat completions endpoint with tool definitions, temperature 0 and at most 40 output tokens. The tool set depends on the authorized direction: \texttt{cierre()} (go to 100\% closure) is offered only for close intent, \texttt{apertura()} (go to 0\%) only for open intent, and both directions may use \texttt{flexion(grado)} (an intermediate level, integer 0--100) and \texttt{mantener\_posicion()} (hold). The system prompt is fixed across queries, which allows the server to reuse its prompt cache, and has five parts: role, input fields, tools, rules and worked examples. The user message is a JSON object with the intent, the mean closure of the hand, the allowed \texttt{next\_levels} in the intent direction (computed by MATLAB within the safety limits), a free-text description of the levels, and a \texttt{previous} field with the measured outcome of the last executed decision (decision, target, measured closure and whether it was reached). The agent therefore receives position feedback, but never raw sEMG and never firmware commands.
+
+\subsection{One Decision per Gesture}
+
+\noindent Querying the LLM every 200~ms is not feasible with local models whose decisions take more than one second. The agent is therefore consulted at the onset of each gesture, and its target is latched while the same intent persists. The latch is released by confirmed rest, by a reversal of direction, or after the target has been held for five cycles while the contraction continues, so that a sustained contraction can request the next level. With the default levels (0\% and 100\%) the hand moves continuously while the contraction lasts and stops on relaxation, matching the rule-based planner.
+
+\subsection{Deterministic Validation}
+
+\noindent Every tool call, from either planner, is validated in MATLAB before any command is sent. Unknown tools, multiple calls, a tool contrary to the authorized intent, or a level outside 0--100 produce a hold. For an accepted call, each enabled axis $i$ advances only in the authorized direction and by at most
+\begin{equation}
+\Delta q_i^{\max} = v\,T\,(q_i^{\max}-q_i^{\min}),
+\label{eq:step}
+\end{equation}
+where $v$ is the configured speed as a fraction of the stroke per second, $T=0.2$~s is the control period, and $q_i^{\min}$, $q_i^{\max}$ are the calibrated limits of the axis. The target is further clipped by the requested level and by a maximum closure. Closure is reported as $(q_i-q_i^{\min})/(q_i^{\max}-q_i^{\min})\times100$. When the target is reached the validator sends \texttt{S}. Intermediate hand states therefore emerge from the accumulation of bounded steps; they are not classes of the classifier.
+
+\section{\uppercase{Experimental Methodology}}
+
+\subsection{Guided Data Capture}
+
+\noindent A dedicated MATLAB interface guides each session. Before connecting, a participant form records a pseudonymous code, arm, age range, forearm circumference, distance from the elbow to the armband, warm-up time and perceived fatigue, and requires informed consent and a placement check. The armband is worn on the thickest part of the forearm with its logo on the outer (dorsal) face, in line with the middle finger. The arm rests against the body with the elbow at 90$^\circ$ and the thumb up (Figure~\ref{fig:posture}). An animation of the requested gesture, synchronized with the recording, accompanies the written and acoustic cues.
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=\textwidth]{figs/posture.pdf}
+  \caption{Standardized capture posture shown to participants by the capture interface: arm against the body, elbow at 90$^\circ$, thumb up and armband logo on the dorsal face in line with the middle finger.}
+  \label{fig:posture}
+\end{figure*}
+
+A session contains a 5~s rest calibration followed by five repetitions of four trial types: \textit{open}, \textit{close}, \textit{close-then-open} and \textit{open-then-close}. Each trial starts with 2~s of rest. Single gestures are then held for 3~s, and reversals last 2~s per direction, which yields 21 trials of 5 to 6~s each. After each trial the interface computes an activation ratio
+\begin{equation}
+\rho = \frac{\mathrm{RMS}(\text{gesture})}{\mathrm{RMS}(\text{preceding rest})},
+\label{eq:rho}
+\end{equation}
+excluding the first 0.3~s after the cue to allow for reaction time. Trials with $\rho<1.5$ are flagged as weak and are usually repeated. Labels are the cue given to the participant, not a measurement of finger flexion.
+
+\subsection{Data Available at Submission}
+
+\noindent At the time of writing the dataset contains two complete sessions of one participant (P001, right arm), recorded on different days (Table~\ref{tab:data}). Session S1 used an earlier protocol with 2~s gestures, recorded before the posture and placement were standardized. Session S2 used the standardized protocol, and all its 20 gesture trials passed the quality check, with activation ratios between 3.9 and 9.1. A short pilot session of three trials was excluded. Data collection with ten participants is in progress (Section~\ref{sec:discussion}).
+
+\begin{table}[!t]
+\caption{Sessions used in this study (participant P001). Windows are non-overlapping 200~ms segments with a single valid label.}\label{tab:data} \centering
+\small
+\begin{tabular}{lccc}
+  \toprule
+  Session & Protocol & Trials & Windows \\
+  \midrule
+  S1 & earlier (2~s gestures) & 21 & 357 \\
+  S2 & standardized (3~s) & 21 & 454 \\
+  \bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Evaluation}
+
+\noindent \textit{Offline.} The classifier was first evaluated within S1, training on repetitions 1--4 and testing on repetition 5, as in the original training script. To measure generalization to a new session, each variant was then trained on one session and tested on the other (leave-one-session-out, two folds), with repetition 4 of the training session used for early stopping. We report the macro recall over the three classes, the accuracy on movement windows (open and close), and a gesture-level accuracy that takes the majority vote of all windows of each gesture segment, which resembles the voting used online.
+
+\textit{Online.} Two free-use sessions with the live armband, the LLM planner and the simulator were compared. The first used the checkpoint trained on S1 only; the second used a checkpoint retrained on S1 and S2 for four epochs (the median epoch selected in the cross-session folds). Both used $p_{\min}=0.5$ and an agent served by LM Studio (Llama~3.2 3B Instruct) on a desktop with a Ryzen~5 3400G CPU and a GeForce GTX~1660 SUPER GPU. Without a cued protocol these sessions measure confidence, fluency and latency, but not accuracy.
+
+\section{\uppercase{Results}}
+\label{sec:results}
+
+\subsection{Within-Session Accuracy}
+
+\noindent On the held-out repetition of S1, the combined model classified 33 of 34 movement windows (97.1\%) and 79 of 80 windows overall (98.8\%) correctly. Without the feature branch, the Time-LLM branch alone classified 19 of 34 movement windows correctly (55.9\%).
+% TODO(author): the project notes also report a baseline with 32/34 (94.1%) movement windows; describe that baseline here if it is included.
+With $p_{\min}=0.5$, 32 of the 34 movement windows exceeded the confidence threshold. These numbers come from a single session and therefore overestimate performance on new sessions.
+
+\subsection{Cross-Session Generalization}
+
+\noindent Figure~\ref{fig:cross} and Table~\ref{tab:recall} show the leave-one-session-out results. Moving to an unseen session reduced the movement accuracy of the combined model from 97.1\% to 84.2\% (mean of two folds). The feature branch alone was the most accurate variant (macro recall 0.92, movement accuracy 0.89), the combined model was close behind (0.89 and 0.84), and the Time-LLM branch alone was clearly weaker (0.79 and 0.71). Gesture-level majority voting recovered part of the loss, reaching 0.93 for the combined model.
+
+\begin{figure}[!t]
+  \centering
+  \includegraphics[width=\columnwidth]{figs/cross_session.pdf}
+  \caption{Leave-one-session-out results for one participant. Bars show the mean of the two folds and dots the individual folds.}
+  \label{fig:cross}
+\end{figure}
+
+The type of error matters for a prosthesis. For the combined model, 9.8\% of the movement windows were read as rest, a recoverable error that only delays motion, whereas 5.7\% were assigned to the opposite direction. The opposite-direction rate was 1.8\% for the feature branch and 17.3\% for the Time-LLM branch alone. Rest was recognized almost perfectly by all variants (recall 0.96--0.997). Training on a fold took about 1~s for the feature branch and 84--198~s for the combined model on the CPU.
+
+\begin{table}[!t]
+\caption{Per-class recall and error types on the unseen session, pooled over both folds (811 windows). Opposite: movement windows assigned to the opposite direction.}\label{tab:recall} \centering
+\small
+\begin{tabular}{lcccc}
+  \toprule
+  Variant & Open & Rest & Close & Opposite \\
+  \midrule
+  Combined & 0.83 & 1.00 & 0.86 & 5.7\% \\
+  Time-LLM only & 0.70 & 0.96 & 0.69 & 17.3\% \\
+  Features only & 0.91 & 1.00 & 0.87 & 1.8\% \\
+  \bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Closed-Loop Sessions}
+
+\noindent Table~\ref{tab:live} compares the two live sessions. With the single-session checkpoint, the median confidence was 0.53, only 61.5\% of the cycles reached $p_{\min}=0.5$, and rest was predicted in a single cycle, so the hand rarely moved and rarely stopped on relaxation. The checkpoint retrained on both sessions raised the median confidence to 0.94, with 97.3\% of the cycles above threshold. It recognized rest, produced 53 hand movements and 14 direction changes in 103~s, and held only 2 cycles for low confidence, against 36 with the previous checkpoint. Of the 13 level targets requested by the agent, 9 were reached. The remaining four stopped at 20--80\% closure because the user relaxed before the stroke was completed; this is the intended continuous behaviour, not a validation failure. The agent answered 14 of 15 queries with a valid tool call and timed out once; its targets were reused 39 times without new queries.
+
+\begin{table}[!t]
+\caption{Live sessions with the LLM planner and the simulator. The votes required differed (3 and 2), which also affects the number of movements.}\label{tab:live} \centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcc}
+  \toprule
+  & S1 model & S1+S2 model \\
+  \midrule
+  Duration (s) / cycles & 68 / 96 & 103 / 146 \\
+  Median confidence & 0.53 & 0.94 \\
+  Cycles with $p\ge0.5$ & 61.5\% & 97.3\% \\
+  Cycles predicted as rest & 1 & 9 \\
+  Hand movements & 14 & 53 \\
+  Direction changes & 3 & 14 \\
+  Cycles held, low confidence & 36 & 2 \\
+  Valid LLM tool calls & 4/5 & 14/15 \\
+  \bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Latency}
+
+\noindent Table~\ref{tab:lat} summarizes the timing of the newer session. Classifier inference, including the MATLAB--Python call, had a median of 58.5~ms, and cycles without an agent query had a median of 176~ms, inside the 200~ms period. The agent decision had a median of 1.73~s (95th percentile 1.86~s), an order of magnitude above the 300~ms response time usually considered acceptable for myoelectric control \cite{Englehart2003}. Because the agent is queried once per gesture and the rule-based path needs no query, this latency delays the onset of a new gesture but not the stopping of the hand.
+
+\begin{table}[!t]
+\caption{Latency of the live session with the S1+S2 model (146 cycles, 15 agent queries).}\label{tab:lat} \centering
+\small
+\begin{tabular}{lcc}
+  \toprule
+  Stage & Median & 95th pct. \\
+  \midrule
+  Classifier inference & 58.5 ms & 100 ms \\
+  Cycle without agent query & 176 ms & -- \\
+  Agent decision (LLM) & 1.73 s & 1.86 s \\
+  Model loading (once) & 8.4 s & -- \\
+  \bottomrule
+\end{tabular}
+\end{table}
+
+\section{\uppercase{Discussion}}
+\label{sec:discussion}
+
+\noindent \textit{Contribution of the language model.} The ablation shows that in this setting most of the discriminative power comes from the classical feature branch, which matched or exceeded the combined model on an unseen session and made far fewer opposite-direction errors. The reprogrammed DistilGPT-2 branch alone was clearly weaker. This agrees with the long record of time-domain features in myoelectric control \cite{Hudgins1993} and with ablations of LLM-based forecasters, in which removing the language model did not reduce accuracy \cite{Tan2024}. It suggests that, with two frozen layers, a fixed vocabulary and a one-statistic prompt, the language-model path acts more as an additional nonlinear encoder than as a source of transferable knowledge. Learned prototypes over the full vocabulary and richer prompts, as in \cite{Jin2024}, are the next variants to test. The multi-subject data will show whether the ranking holds across people.
+
+\textit{Generalization.} The drop from within-session to cross-session accuracy confirms that single-session results overestimate real performance \cite{WangX2024}. Training on two sessions changed the live behaviour more than any other modification we made. This supports the ongoing capture of ten participants with a fixed posture and placement, and an evaluation that leaves complete participants out, in line with cross-user benchmarks \cite{Eddy2026}.
+
+\textit{Role and cost of the agent.} Keeping direction in the classifier and limits in the validator means that a wrong or late agent answer can at most hold the hand or choose a different level, never reverse the motion or exceed the stroke. The price is latency: about 1.7~s per decision with a 3B model on consumer hardware. Latching one decision per gesture keeps the 200~ms loop for motion and stopping, but the agent adds value only when the task needs levels, feedback or context, for example stopping at an intermediate closure. In a continuous open-close task the rule-based planner performs the same motion without delay.
+
+\textit{Limitations.} All results come from one participant, two sessions and two uncontrolled live sessions with different vote settings, so they are preliminary. Labels follow cues rather than measured motion. Live accuracy, articular fidelity on the physical prosthesis, and a comparison of the rule-based and agent planners under a cued protocol remain to be measured. The confidence is a softmax output and is not calibrated.
+
+\section{\uppercase{Conclusions}}
+\label{sec:conclusion}
+
+\noindent We presented an end-to-end prototype in which an adapted Time-LLM classifier decodes open, rest and close intent from a consumer sEMG armband, and a locally served LLM agent plans hand motion through typed tools under deterministic validation and with position feedback. On an unseen session the deployed model reached a macro recall of 0.89, while an ablation showed that the sEMG feature branch carries most of the performance. Multi-session training raised live median confidence from 0.53 to 0.94. Classification fits the 200~ms control period, whereas LLM decisions take about 1.7~s and must be limited to one per gesture. Future work will complete the ten-participant dataset with leave-one-subject-out evaluation, add cued live trials to measure decision effectiveness and latency end to end, and quantify articular fidelity on the Handi prosthesis.
+
+\section*{\uppercase{Acknowledgements}}
+
+% TODO(author): review and complete every item before submission.
+\begin{itemize}
+  \item \textbf{Conflicts of Interest:} The authors have no conflicts of interest or competing interests to declare in the context of this paper.
+  \item \textbf{Financial and other Support:} No funding was received for the work reported here.
+  \item \textbf{Data Sharing:} The sEMG recordings contain participant data and are not publicly available; the code is available from the authors upon request.
+  \item \textbf{AI Tools:} AI tools were used to assist with software development and manuscript drafting; the authors reviewed and are responsible for all content.
+\end{itemize}
+
+\bibliographystyle{apalike}
+{\small
+\bibliography{refs}}
+
+\end{document}
