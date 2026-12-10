@@ -46,8 +46,8 @@
   },
   {
     "file": "agent-matlab/acquisition/connect_myo_mex.m",
-    "bytes": 640,
-    "sha256": "60f450f53ec121f374d0f752c77206cafdae72255ae0547067537409c578a434"
+    "bytes": 1417,
+    "sha256": "de557766d7b5cdcea9640098f1e00beb3a7ba092ee61d09c696689f9a71b997d"
   },
   {
     "file": "agent-matlab/acquisition/dataset_config.m",
