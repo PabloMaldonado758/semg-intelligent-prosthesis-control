@@ -4,7 +4,10 @@ function [frame,args]=agent_validate_tool(call,state,c)
 %   move_hand     -> un paso hacia abierto (-1) o hacia el tope de cierre (+1)
 %   set_flexion   -> un paso hacia el grado de cierre pedido (0-100 %), solo
 %                    en la direccion autorizada por la intencion sEMG.
-% Cada paso mide como maximo speed*period*recorrido y nunca supera los limites.
+% Cada paso mide como maximo speed*horizonte*recorrido y nunca supera los limites.
+% Horizonte: el periodo de control; con la protesis real, al menos
+% c.hardware_lookahead_s, porque su feedback llega cada ~0.5 s y un paso de un
+% solo periodo dejaba el motor frenando junto al objetivo (mano lenta).
 frame='S'; args=struct();
 assert(isstruct(call) && isfield(call,'name') && isfield(call,'arguments'),...
     'Llamada de herramienta invalida.');
@@ -32,6 +35,10 @@ if strcmp(call.name,'set_flexion')
     assert(isscalar(grado) && isfinite(grado) && grado>=0 && grado<=100,...
         'Grado de flexion fuera de 0-100.');
 end
+horizon=c.period_s;
+if strcmp(c.target,'hardware') && isfield(c,'hardware_lookahead_s')
+    horizon=max(horizon,double(c.hardware_lookahead_s));
+end
 letters='ABCDEF'; tokens=cell(1,6); changed=false;
 for j=1:6
     key=letters(j); lim=state.limits.(key);
@@ -43,10 +50,15 @@ for j=1:6
         tokens{j}=sprintf('%c%d',key,round(min(lim.max,max(lim.min,current))));
         continue
     end
-    assert(isfinite(current) && current>=lim.min && current<=lim.max,...
-        'Posicion actual de %s fuera de limites.',key);
+    % Un motor rapido puede pasarse unas cuentas del limite (p. ej. C=-18 al
+    % abrir del todo). Dentro de la tolerancia se toma el limite como posicion;
+    % antes se rechazaban TODAS las llamadas y la mano dejaba de responder.
+    tolerance=40; if isfield(c,'position_tolerance_counts'), tolerance=c.position_tolerance_counts; end
+    assert(isfinite(current) && current>=lim.min-tolerance && current<=lim.max+tolerance,...
+        'Posicion actual de %s fuera de limites (%g).',key,current);
+    current=min(double(lim.max),max(double(lim.min),current));
     span=double(lim.max-lim.min);
-    delta=floor(speed*c.period_s*span+1e-9); % tolerancia numerica, sin exceder cuentas enteras
+    delta=floor(speed*horizon*span+1e-9); % tolerancia numerica, sin exceder cuentas enteras
     softMax=floor(double(lim.min)+closure/100*span);
     % Meta del eje: extremo del recorrido (move_hand) o grado pedido (set_flexion).
     if direction>0

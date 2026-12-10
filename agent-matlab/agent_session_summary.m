@@ -14,6 +14,10 @@ s.planificador=char(c.planner_mode);
 s.destino=char(c.target);
 if strcmp(c.planner_mode,'llm')
     s.modelo_llm=char(c.llm_model);
+    if isfield(c,'llm_provider'), s.proveedor_llm=char(c.llm_provider); end
+    if isfield(c,'llm_provider') && strcmp(c.llm_provider,'remote')
+        s.servidor_llm=regexprep(char(c.llm_url),'^(\w+://[^/]+).*$','$1');
+    end
     s.niveles=char(c.context_prompt);
 end
 s.cierre_maximo_pct=c.max_closure_percent;

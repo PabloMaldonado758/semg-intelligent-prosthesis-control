@@ -1,14 +1,20 @@
-function [ids,info]=agent_list_llm_models(chatUrl)
-% Lista los modelos de chat de una API OpenAI compatible (LM Studio/Ollama).
+function [ids,info]=agent_list_llm_models(chatUrl,c)
+% Lista los modelos de chat de una API OpenAI compatible (LM Studio/Ollama/remota).
+% c (opcional): configuracion con llm_provider y clave/certificado del servidor.
+% Con un servidor remoto se consulta solo /v1/models, con un plazo mayor.
 % info(k): id, loaded (true/false/NaN si el servidor no lo informa),
 % reasoning (modelo de razonamiento) y size_b (miles de millones de parametros).
 % Orden: aptos (sin razonamiento, <=8B) primero y, entre ellos, los cargados.
-root=regexprep(char(chatUrl),'/chat/completions/?$','');
+root=regexprep(agent_llm_chat_url(chatUrl),'/chat/completions$','');
 server=regexprep(root,'/v1/?$','');
 info=struct('id',{},'loaded',{},'reasoning',{},'size_b',{});
+if nargin<2, c=struct(); end
+remote=isfield(c,'llm_provider') && strcmp(c.llm_provider,'remote');
+opts=agent_llm_weboptions(c,3+5*remote);
 try
+    if remote, error('LLM:Remoto','Servidor remoto: solo /v1/models'); end
     % API REST v1 de LM Studio (0.4+): modelos descargados y sus instancias cargadas.
-    reply=webread([server '/api/v1/models'],weboptions('Timeout',3));
+    reply=webread([server '/api/v1/models'],opts);
     items=as_cell(reply.models);
     for k=1:numel(items)
         item=items{k};
@@ -21,8 +27,9 @@ try
 catch
 info=info([]); % descartar resultados parciales de v1
 try
+    if remote, error('LLM:Remoto','Servidor remoto: solo /v1/models'); end
     % API nativa anterior de LM Studio (v0).
-    reply=webread([server '/api/v0/models'],weboptions('Timeout',3));
+    reply=webread([server '/api/v0/models'],opts);
     items=as_cell(reply.data);
     for k=1:numel(items)
         item=items{k};
@@ -31,7 +38,7 @@ try
         info(end+1)=describe(char(item.id),loaded); %#ok<AGROW>
     end
 catch
-    reply=webread([root '/models'],weboptions('Timeout',3));
+    reply=webread([root '/models'],opts);
     items=as_cell(reply.data);
     for k=1:numel(items)
         id=char(items{k}.id);

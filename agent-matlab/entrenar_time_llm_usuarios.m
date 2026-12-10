@@ -35,7 +35,7 @@ here = fileparts(mfilename('fullpath'));
 script = fullfile(here,'python','train_time_llm_usuarios.py');
 paths = project_paths();
 setenv('HF_HOME',paths.hf_home);
-setenv('TRANSFORMERS_OFFLINE','1');
+setenv('TRANSFORMERS_OFFLINE','0'); % permite descargar distilgpt2 si falta en la cache
 setenv('PYTHONIOENCODING','utf-8');
 setenv('PYTHONUNBUFFERED','1');
 

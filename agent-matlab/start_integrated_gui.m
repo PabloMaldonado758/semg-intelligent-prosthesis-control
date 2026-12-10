@@ -240,8 +240,8 @@ leftCol=uigridlayout(remote,[3 1],'RowHeight',{250,175,'1x'},'Padding',[0 0 0 0]
 llmCard=cardGrid(leftCol,1,'Servidor LLM (tool calling)',[6 3],...
     {20,30,20,30,20,32},{'1.5x','1x',190});
 fieldLabel(llmCard,1,'Proveedor y URL');
-provider=uidropdown(llmCard,'Items',{'LM Studio','Ollama','API compatible'},...
-    'ItemsData',{'lmstudio','ollama','custom'},'Value','lmstudio',...
+provider=uidropdown(llmCard,'Items',{'Local (LM Studio)','Servidor remoto'},...
+    'ItemsData',{'lmstudio','remote'},'Value','lmstudio',...
     'ValueChangedFcn',@onProviderChanged); place(provider,2,1);
 llmUrl=uieditfield(llmCard,'text','Value',c0.llm_url,...
     'ValueChangedFcn',@onLlmUrlChanged); place(llmUrl,2,2);
@@ -270,21 +270,14 @@ decisionLabel=uilabel(llmTimeoutBox,'Text','Decision (s)','FontColor',navy); pla
 llmDecisionTimeout=uieditfield(llmTimeoutBox,'numeric','Value',c0.llm_decision_timeout_s,...
     'Limits',[0.2 10]); place(llmDecisionTimeout,1,4);
 
-levelsCard=cardGrid(leftCol,2,'Niveles de la mano (campo "task" del prompt)',[3 4],...
-    {20,56,32},{'1.2x','1x','1x','1.1x'});
-promptLabel=uilabel(levelsCard,'Text',['Con 0 y 100 la mano avanza mientras contraes y se detiene ' ...
-    'al relajar (como el validado). Con niveles intermedios se detiene en cada uno.'],'FontColor',muted);
-place(promptLabel,1,[1 4]);
+levelsCard=cardGrid(leftCol,2,'Niveles de la mano (campo "task" del prompt)',[2 1],...
+    {20,'1x'},{'1x'});
+promptLabel=uilabel(levelsCard,'Text',['Modo continuo: abierta 0 % y cerrada (tope de cierre). La mano ' ...
+    'avanza mientras contraes y se detiene al relajar, igual que el validado.'],'FontColor',muted);
+place(promptLabel,1,1);
+% Texto fijo: solo modo continuo (sin niveles intermedios).
 prompt=uitextarea(levelsCard,'Value',cellstr(splitlines(string(c0.context_prompt))),...
-    'FontSize',13,'ValueChangedFcn',@(~,~) refreshPromptPreview()); place(prompt,2,[1 4]);
-presetContinuous=uibutton(levelsCard,'Text','Continuo: 0 / 100','FontWeight','bold',...
-    'ButtonPushedFcn',@(~,~) setLevels([0 100])); place(presetContinuous,3,1);
-preset3=uibutton(levelsCard,'Text','Paradas: 0 / 50 / 100',...
-    'ButtonPushedFcn',@(~,~) setLevels([0 50 100])); place(preset3,3,2);
-preset4=uibutton(levelsCard,'Text','Paradas: 0/33/66/100',...
-    'ButtonPushedFcn',@(~,~) setLevels([0 33 66 100])); place(preset4,3,3);
-preset5=uibutton(levelsCard,'Text','Paradas: 0/25/50/75/100',...
-    'ButtonPushedFcn',@(~,~) setLevels([0 25 50 75 100])); place(preset5,3,4);
+    'FontSize',13,'Editable','off','BackgroundColor',[0.97 0.98 0.99]); place(prompt,2,1);
 
 previewCard=cardGrid(leftCol,3,'Lo que recibe el LLM (vista previa en vivo)',[2 2],...
     {'1x',32},{'1x',200});
@@ -917,7 +910,6 @@ onTestSim([],[]);
         llmProbeButton.Enable=value; centerSimulator.Enable=value; prepareLmsButton.Enable=value;
         openSimulatorHand.Enable=value;
         showPromptButton.Enable=value;
-        for presetButton=[presetContinuous preset3 preset4 preset5], presetButton.Enable=value; end
         if enabled, stopButton.Enable='off'; else, stopButton.Enable='on'; end
     end
 
@@ -931,8 +923,9 @@ onTestSim([],[]);
         c.speed_fraction_per_second=speedPercent.Value/100;
         c.required_votes=voteCount.Value;
         c.csv_file=csvField.Value; c.endpoint=simUrl.Value;
-        c.llm_url=llmUrl.Value; c.llm_model=llmModel.Value;
+        c.llm_url=agent_llm_chat_url(llmUrl.Value); c.llm_model=llmModel.Value;
         c.llm_provider=provider.Value;
+        c.llm_api_token=agent_llm_api_key(c); % se resuelve aqui, no en el trabajador
         c.llm_timeout_s=llmTimeout.Value;
         c.llm_decision_timeout_s=llmDecisionTimeout.Value;
         c.context_prompt=strjoin(prompt.Value,newline);
@@ -999,20 +992,6 @@ onTestSim([],[]);
         catch err
             uialert(fig,err.message,'No se pudo generar la vista previa');
         end
-    end
-
-    function setLevels(levels)
-        parts=arrayfun(@(v) sprintf('%d %%',v),levels,'UniformOutput',false);
-        parts{1}=['abierta ' parts{1}]; parts{end}=['cerrada ' parts{end}];
-        if numel(levels)==2
-            detail='La mano avanza mientras dure la contraccion y se detiene al relajar.';
-        else
-            detail='Cada gesto lleva la mano al siguiente nivel en la direccion de la intencion.';
-        end
-        prompt.Value={['Niveles de la mano: ' strjoin(parts,', ') '.'],detail};
-        serverStatus.Text=sprintf('Niveles actualizados: %s. Se aplican al iniciar el agente.',...
-            strjoin(arrayfun(@num2str,levels,'UniformOutput',false),' / '));
-        refreshPromptPreview();
     end
 
 % ======================================================= USB
@@ -1188,15 +1167,24 @@ onTestSim([],[]);
     end
 
     function onProviderChanged(~,~)
-        if strcmp(provider.Value,'ollama')
-            llmUrl.Value='http://127.0.0.1:11434/v1/chat/completions';
-        elseif strcmp(provider.Value,'lmstudio')
+        if strcmp(provider.Value,'lmstudio')
+            cfg=time_llm_config();
             llmUrl.Value='http://127.0.0.1:1234/v1/chat/completions';
+            % Plazos locales (el servidor remoto los habia subido).
+            llmTimeout.Value=cfg.llm_timeout_s;
+            llmDecisionTimeout.Value=cfg.llm_decision_timeout_s;
+        elseif strcmp(provider.Value,'remote')
+            cfg=time_llm_config();
+            llmUrl.Value=cfg.llm_remote_url;
+            % La red agrega latencia: plazos mas holgados que en local.
+            llmTimeout.Value=max(llmTimeout.Value,cfg.llm_remote_timeout_s);
+            llmDecisionTimeout.Value=max(llmDecisionTimeout.Value,cfg.llm_remote_decision_timeout_s);
         end
         onLlmUrlChanged([],[]);
     end
 
     function onLlmUrlChanged(~,~)
+        llmUrl.Value=agent_llm_chat_url(llmUrl.Value); % acepta IP:puerto, /v1 o /v1/models
         queueModels();
     end
 
@@ -1212,7 +1200,7 @@ onTestSim([],[]);
         serverStatus.Text='Consultando modelos disponibles...';
         drawnow limitrate nocallbacks;
         try
-            [ids,info]=agent_list_llm_models(llmUrl.Value);
+            [ids,info]=agent_list_llm_models(llmUrl.Value,struct('llm_provider',provider.Value));
             if isempty(ids)
                 setModelItems({'Sin modelos disponibles'});
                 paintIndicator(indicatorLlm,'LLM','Sin modelos',false);
@@ -1251,11 +1239,19 @@ onTestSim([],[]);
                 paintIndicator(indicatorLlm,'LLM','Conectado',true);
                 serverStatus.Text=sprintf('%d modelo(s) en %s. Seleccionado: %s.',...
                     numel(ids),provider.Value,selected.id);
+                if strcmp(provider.Value,'remote')
+                    keyText='sin clave'; if ~isempty(agent_llm_api_key()), keyText='clave configurada'; end
+                    serverStatus.Text=sprintf(['%s Servidor remoto (%s). Pulse Medir / preparar LLM ' ...
+                        'para ver la latencia de red.'],serverStatus.Text,keyText);
+                end
             end
         catch err
             setModelItems({'Sin conexion'});
             paintIndicator(indicatorLlm,'LLM','Sin conexion',false);
             serverStatus.Text=['No se pudieron cargar modelos: ' err.message];
+            if strcmp(provider.Value,'remote')
+                serverStatus.Text=[serverStatus.Text ' Revise URL, red/VPN y clave (LLM_API_KEY o config_local.json).'];
+            end
         end
     end
 

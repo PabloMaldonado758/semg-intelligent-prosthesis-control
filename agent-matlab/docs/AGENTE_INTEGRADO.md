@@ -30,7 +30,7 @@ La validación final (`agent_validate_tool`) traduce `move_hand` y `set_flexion`
 
 ## Movimiento continuo y retroalimentación
 
-Por defecto los niveles son **abierta 0 % y cerrada 100 %**: el LLM elige `cierre()` o `apertura()` al empezar cada gesto y la mano avanza mientras dure la contracción, igual que el planificador validado; al relajar se detiene donde esté. Los botones de paradas (3, 4 o 5 niveles) activan niveles intermedios, en los que la mano se detiene.
+La GUI usa solo el **modo continuo**: abierta 0 % y cerrada 100 % (o el tope de cierre configurado). El LLM elige `cierre()` o `apertura()` al empezar cada gesto y la mano avanza mientras dure la contracción, igual que el planificador validado; al relajar se detiene donde esté. Los niveles intermedios (paradas) se retiraron de la GUI. El servidor LLM puede ser local (LM Studio) o remoto (ver `LLM_REMOTO.md`).
 
 Cada consulta incluye `previous`: el resultado **medido** de la última decisión del LLM que se ejecutó (`decision`, `target_pct`, `closure_pct` leído de los encóderes —o la posición calculada en el simulador— y `reached`). Así el LLM recibe en el prompt la retroalimentación de la mano (Figura 1 del plan). Las reglas no cambian: `previous` es contexto. La ruta de consola `run_time_llm` no envía `previous`.
 

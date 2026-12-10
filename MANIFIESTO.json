@@ -96,8 +96,8 @@
   },
   {
     "file": "agent-matlab/agent_control_session.m",
-    "bytes": 25319,
-    "sha256": "55746babee167077db46640ee0a392bd3b6048f7de96a2684490daa1156482c4"
+    "bytes": 25797,
+    "sha256": "3d9ea1ade922b506b94101e066a73ce5c92afc1b4e34ddc11cdaacd1500a9d64"
   },
   {
     "file": "agent-matlab/agent_gesture_latch.m",
@@ -111,8 +111,18 @@
   },
   {
     "file": "agent-matlab/agent_list_llm_models.m",
-    "bytes": 2677,
-    "sha256": "3ef5025106daeec64796fab412106fccdf06dd33374b1d606dcf25a2d09a364e"
+    "bytes": 3085,
+    "sha256": "95d707eb74ebfab63955f1755ac83af7d2a6adefe17ad8fc8e90039d7880287f"
+  },
+  {
+    "file": "agent-matlab/agent_llm_api_key.m",
+    "bytes": 829,
+    "sha256": "2ef5edf4f66d3ff231eb20be7676a2638b698c44c3ce51366b3e77fed77397fd"
+  },
+  {
+    "file": "agent-matlab/agent_llm_chat_url.m",
+    "bytes": 785,
+    "sha256": "dd3b10f4e1b32f7609ace0ac1734afd68673398d880acf5d160a300033439a4e"
   },
   {
     "file": "agent-matlab/agent_llm_probe.m",
@@ -121,13 +131,18 @@
   },
   {
     "file": "agent-matlab/agent_llm_request.m",
-    "bytes": 7629,
-    "sha256": "80d1288ef30076b58b51044a8c19ece694773d08d7544cca49aa05d335620dd6"
+    "bytes": 8184,
+    "sha256": "067af8a19f9249866339c71911ad3476c74236078bc0a1b772db848cdc7fc4a1"
+  },
+  {
+    "file": "agent-matlab/agent_llm_weboptions.m",
+    "bytes": 565,
+    "sha256": "6cf5dfcd44df76e527869cb8ea94354533800190eca0298e03339beccb5cfa9f"
   },
   {
     "file": "agent-matlab/agent_lmstudio_prepare.m",
-    "bytes": 5391,
-    "sha256": "f7df4561deefad6ac1e60a6b13fecbdc855ae4d529696953ccd36d08877ad0a9"
+    "bytes": 5092,
+    "sha256": "46b2bfb7c95c9f8fada4ed6b56bde6fe0fc38d30afaa7dfb799bd188639d58f3"
   },
   {
     "file": "agent-matlab/agent_probe_endpoint.m",
@@ -141,8 +156,8 @@
   },
   {
     "file": "agent-matlab/agent_select_tool.m",
-    "bytes": 8365,
-    "sha256": "4dc65e34c00b99c4bbddc3debb782f62b4060815488146eb39c85c354df6dd95"
+    "bytes": 9496,
+    "sha256": "66f1a68603ca12775d7a30a0335f9665065eccdbb53dee86bc43e638d91ba319"
   },
   {
     "file": "agent-matlab/agent_send_frame.m",
@@ -151,8 +166,8 @@
   },
   {
     "file": "agent-matlab/agent_session_summary.m",
-    "bytes": 8292,
-    "sha256": "08a62b6898ad71409ce58ea48e2b3d17552eabede2829f73b94382d7851a9033"
+    "bytes": 8520,
+    "sha256": "0e6e262cab3777ee66750aa7d4226e21ea669b8bc4b8b551706e056c29ffb3b8"
   },
   {
     "file": "agent-matlab/agent_usb_decode.m",
@@ -171,13 +186,13 @@
   },
   {
     "file": "agent-matlab/agent_usb_transport.m",
-    "bytes": 8082,
-    "sha256": "7a09072262c5a1f5511dab326dfee93d0a705053eaa4b8ac31d5d747a5f4f576"
+    "bytes": 8423,
+    "sha256": "d027274d1ff4cdced58f0b17549e3239383603c96c7f0f19444e286dae4d241e"
   },
   {
     "file": "agent-matlab/agent_validate_tool.m",
-    "bytes": 3626,
-    "sha256": "e736a84c38ca65442d4bfb5e3c5f1d4ef85b5faec5ff0bf078e0a54bd4fabbcc"
+    "bytes": 4426,
+    "sha256": "1490639936406509d282557400998e2ab923f95e8ebeeccff0fcb78ea549f88f"
   },
   {
     "file": "agent-matlab/analysis/README.md",
@@ -211,8 +226,8 @@
   },
   {
     "file": "agent-matlab/docs/AGENTE_INTEGRADO.md",
-    "bytes": 8103,
-    "sha256": "21915da7cda3a412972e2edbfcd237c8f31cc14b7e0c709fc4127f6bf5e9342b"
+    "bytes": 8175,
+    "sha256": "bd1d16090c8b8173c67323ee03ca160131cf0ee624421e0d250b04dc0adb1c27"
   },
   {
     "file": "agent-matlab/docs/GUI_INTEGRADA.md",
@@ -223,6 +238,11 @@
     "file": "agent-matlab/docs/LLM_LATENCIA.md",
     "bytes": 5312,
     "sha256": "7e33d4b3776f849ff8001fc8856c429de4ce6b602554ffc31586112678ee5538"
+  },
+  {
+    "file": "agent-matlab/docs/LLM_REMOTO.md",
+    "bytes": 2491,
+    "sha256": "44b59afe56cba3e4d5b26e8aa2cf5a42a9fe32268cd6749e7476a1179d7fd360"
   },
   {
     "file": "agent-matlab/docs/TIME_LLM.md",
@@ -266,8 +286,8 @@
   },
   {
     "file": "agent-matlab/entrenar_time_llm_usuarios.m",
-    "bytes": 3209,
-    "sha256": "c18c8c0810c360a36393c3b3c6d6c21017ada4d9fc3b165c37cf8c08c91d6fef"
+    "bytes": 3261,
+    "sha256": "e36c563f8c738ca27b31d42a220b0f967354333b017692a5f3c07a1361cc9aac"
   },
   {
     "file": "agent-matlab/hardware/decode_usb_diagnostic.m",
@@ -307,12 +327,12 @@
   {
     "file": "agent-matlab/python/gui_entrenamiento.py",
     "bytes": 36854,
-    "sha256": "d192626e596816091fc1335e29e77b8382274c40932d170af650fc5823e0bc05"
+    "sha256": "546fca4cd0480e9d0352b0f904a8b165bcb782556f924e97efe0dce58479dd18"
   },
   {
     "file": "agent-matlab/python/time_llm_direction.py",
-    "bytes": 6813,
-    "sha256": "7fa988f1cdc311286e44588afa14956e7732bf6e020f549d419565f177721fee"
+    "bytes": 7218,
+    "sha256": "5841e1798c4246524877ac5939b0bf929c71507a82344a09b945d9da7d74f282"
   },
   {
     "file": "agent-matlab/python/train_time_llm.py",
@@ -321,8 +341,8 @@
   },
   {
     "file": "agent-matlab/python/train_time_llm_usuarios.py",
-    "bytes": 20720,
-    "sha256": "364248ab49ed227277d5bc95bb3a49367ac00975a18bb7f405115dae7bb3e9d3"
+    "bytes": 21234,
+    "sha256": "eafe5a757f17beac00b5b82a38643c395f5484f7112b926791b048d56bcd898d"
   },
   {
     "file": "agent-matlab/run_time_llm.m",
@@ -336,13 +356,13 @@
   },
   {
     "file": "agent-matlab/start_integrated_gui.m",
-    "bytes": 86180,
-    "sha256": "462f2421c5e5c8aef6d7eedcef4aa472d53a1d87e0e4d39904068cd668669e25"
+    "bytes": 86061,
+    "sha256": "31ee36e992803a998cd5c52b3facf8c49b298302ef455eb41844b4b3ac7607e6"
   },
   {
     "file": "agent-matlab/time_llm_config.m",
-    "bytes": 3837,
-    "sha256": "03e466f8458b8982269a47d57b6b2039e04b8e90290df6f908d07af55499764e"
+    "bytes": 5313,
+    "sha256": "d7190351e86f4fd1eb64c4eef8ad7e16153d51e53adb9a37d77d0773cdd93399"
   },
   {
     "file": "agent-matlab/validate_myo_connection.m",
@@ -516,8 +536,8 @@
   },
   {
     "file": "scripts/verificar_control_usb.m",
-    "bytes": 5932,
-    "sha256": "c501fa14dd509de0c5d3a28e531e22c7a3974ae1a2f4abb8c6cae0187be04185"
+    "bytes": 6016,
+    "sha256": "6ccc0018371ff9d969ef5644140f474759cff7a8fa4de14e6bd94fc0744602d8"
   },
   {
     "file": "scripts/verificar_herramientas_flexion.m",

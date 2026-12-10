@@ -414,13 +414,22 @@ def main(argv=None):
     if args.modelo_final:
         epochs = summary.get("combinado", {}).get("epocas_mediana", args.epocas)
         every = np.arange(len(y))
-        log(f"Modelo final: combinado con todas las sesiones, {epochs} epocas")
+        held_out = set(args.prueba) if mode == "fijo" else set()
+        if held_out:
+            # En division fija, los participantes de prueba quedan fuera tambien del
+            # modelo final: asi la prueba en vivo con ellos es con un usuario no visto.
+            every = every[~np.isin(subjects, list(held_out))]
+            log(f"Modelo final: combinado sin {', '.join(sorted(held_out))} "
+                f"(participantes de prueba), {epochs} epocas")
+        else:
+            log(f"Modelo final: combinado con todas las sesiones, {epochs} epocas")
         x, mean, scale = normalize(raw, every)
         model, _, _ = fit("combinado", x, y, every, np.array([], dtype=int), epochs,
                           args.paciencia, args.semilla, log)
         torch.save({"state_dict": model.state_dict(), "mean": mean, "scale": scale,
                     "backbone": BACKBONE, "layers": model.layers,
-                    "participantes": sorted(set(subjects)), "sesiones": sorted(set(session_ids)),
+                    "participantes": sorted(set(subjects[every])),
+                    "sesiones": sorted(set(session_ids[every])),
                     "epocas": epochs}, out / "time_llm_direction.pt")
         log(f"Guardado {out / 'time_llm_direction.pt'} (no reemplaza el modelo de la GUI)")
     log(f"Resultados en {out}")

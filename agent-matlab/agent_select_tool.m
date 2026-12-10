@@ -55,6 +55,7 @@ try
     end
     metrics.total_ms=1000*toc(totalClock);
     [call,reason]=map_contextual(name,args,direction,c);
+    [call,reason]=check_flexion_direction(call,reason,direction,state,c);
     if readEncoders, reason=[reason ' (tras leer_codificadores)']; end
 catch err
     metrics.total_ms=1000*toc(totalClock);
@@ -71,9 +72,8 @@ try
     if isfield(c,'llm_request_fcn')
         reply=c.llm_request_fcn(body);
     else
-        reply=webwrite(c.llm_url,jsonencode(body),...
-            weboptions('MediaType','application/json','ContentType','json',...
-            'Timeout',c.llm_timeout_s));
+        reply=webwrite(c.llm_url,jsonencode(body),agent_llm_weboptions(c,...
+            c.llm_timeout_s,'MediaType','application/json','ContentType','json'));
     end
 catch err
     metrics.http_ms=metrics.http_ms+1000*toc(requestClock);
@@ -201,6 +201,28 @@ end
 
 function call=hold()
 call=struct('name','hold_position','arguments',struct());
+end
+
+function [call,reason]=check_flexion_direction(call,reason,direction,state,c)
+% flexion(grado) debe ir en la direccion de la intencion: al abrir, un grado
+% menor que el cierre actual; al cerrar, uno mayor. Si no, se rechaza (la
+% decision no se fija y el ciclo siguiente vuelve a consultar).
+if ~strcmp(call.name,'set_flexion'), return; end
+closure=[];
+for key='ABCDEF'
+    if ~agent_actuator_enabled(c,key), continue; end
+    lim=state.limits.(key); span=max(double(lim.max-lim.min),1);
+    closure(end+1)=100*(double(state.actuator_positions.(key))-double(lim.min))/span; %#ok<AGROW>
+end
+if isempty(closure), return; end
+current=mean(closure); grado=call.arguments.grado;
+tolerance=5; if isfield(c,'level_tolerance_percent'), tolerance=c.level_tolerance_percent; end
+if (direction<0 && grado>=current-tolerance) || (direction>0 && grado<=current+tolerance)
+    names={'apertura','','cierre'};
+    reason=sprintf('LLM propuso flexion(%d) contra la intencion de %s (cierre actual %.0f %%)',...
+        round(grado),names{direction+2},current);
+    call=hold();
+end
 end
 
 function call=move(direction,c)

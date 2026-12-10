@@ -9,6 +9,8 @@ if strcmp(c.target,'hardware')
     agent_hardware_preflight(c);
 end
 mm=[]; m=[]; trials=[]; cursor=0;
+% Clave del servidor LLM (remoto): se resuelve aqui, no en el trabajador.
+if strcmp(c.planner_mode,'llm'), c.llm_api_token=agent_llm_api_key(c); end
 modelFile=c.model_file;
 assert(isfile(modelFile),'Falta checkpoint Time-LLM: %s',modelFile);
 try
@@ -477,6 +479,11 @@ clock=tic;
 future=parfeval(backgroundPool,@agent_select_tool,3,1,1,state,warm);
 if ~wait(future,'finished',warm.llm_timeout_s+10)
     cancel(future);
+    if isfield(c,'llm_provider') && strcmp(c.llm_provider,'remote')
+        error('Agente:LlmWarmup',['El servidor LLM remoto (%s) no respondio en %.0f s. ' ...
+            'Compruebe la URL, la red/VPN, la clave (LLM_API_KEY) y que el modelo %s este cargado.'],...
+            c.llm_url,warm.llm_timeout_s,c.llm_model);
+    end
     error('Agente:LlmWarmup',['LM Studio no respondio en %.0f s. Cargue el modelo %s ' ...
         'en LM Studio (pestana Developer, Status: Running) y pulse Medir / preparar LLM.'],...
         warm.llm_timeout_s,c.llm_model);

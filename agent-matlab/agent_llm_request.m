@@ -67,6 +67,11 @@ if ~c.llm_state_in_prompt
     tools{end+1}=tool('leer_codificadores','Read finger closure % from encoders',emptySchema);
 end
 maxTokens=c.llm_max_tokens;
+% Servidor remoto: otros modelos (p. ej. Gemma) escriben la llamada a la
+% herramienta con mas tokens; el limite propio evita cortar la respuesta.
+if isfield(c,'llm_provider') && strcmp(c.llm_provider,'remote') && isfield(c,'llm_remote_max_tokens')
+    maxTokens=max(maxTokens,c.llm_remote_max_tokens);
+end
 body=struct('model',c.llm_model,'temperature',0,'max_tokens',maxTokens,...
     'stream',false,'messages',{{struct('role','system','content',system),...
     struct('role','user','content',jsonencode(context))}},...
@@ -133,7 +138,11 @@ function levels=next_levels(c,closureMean,direction)
 tokens=regexp(char(c.context_prompt),'(\d+(?:\.\d+)?)\s*%','tokens');
 if isempty(tokens), levels=NaN; return; end
 levelsAll=unique(cellfun(@(x) str2double(x{1}),tokens));
-levelsAll=levelsAll(levelsAll>=0 & levelsAll<=c.max_closure_percent);
+levelsAll=levelsAll(levelsAll>=0);
+% Con un tope de cierre menor a 100 %, los niveles superiores se convierten en
+% el tope (p. ej. "cerrada 100 %" con tope 80 -> 80). Antes se descartaban y,
+% al cerrar, el LLM recibia next_levels vacio e improvisaba un nivel.
+levelsAll=unique(min(levelsAll,c.max_closure_percent));
 tolerance=level_tolerance(c);
 if direction>0
     levels=sort(levelsAll(levelsAll>closureMean+tolerance),'ascend');

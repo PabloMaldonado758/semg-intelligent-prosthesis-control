@@ -4,6 +4,7 @@ root=fileparts(fileparts(mfilename('fullpath'))); addpath(fullfile(root,'agent-m
 support=fullfile(root,'scripts','testsupport'); addpath(support);
 pathCleanup=onCleanup(@() rmpath(support)); %#ok<NASGU>
 c=time_llm_config(); c.target='hardware'; c.hardware_mode='serial';
+c.hardware_lookahead_s=c.period_s; % pruebas de paso con el horizonte de un periodo
 c.enabled_actuators.A=true; c.enabled_hardware=true; c.serial_port='FAKE';
 c.source='myo_mex';
 first='Posicion Actual del Motor 1: 10  Motor 2: -18  Motor 3: 9';

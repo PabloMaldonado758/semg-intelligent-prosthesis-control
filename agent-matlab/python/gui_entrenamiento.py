@@ -480,7 +480,7 @@ class TrainingApp(tk.Tk):
             return
         args = self.command()
         env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1",
-                   TRANSFORMERS_OFFLINE="1")
+                   TRANSFORMERS_OFFLINE="0")
         if hf_home():
             env["HF_HOME"] = hf_home()
         self.clear_log()

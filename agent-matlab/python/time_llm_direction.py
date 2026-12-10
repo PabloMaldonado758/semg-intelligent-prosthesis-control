@@ -21,6 +21,16 @@ CLASS_VALUES = (-1, 0, 1)
 BACKBONE = "distilgpt2"
 
 
+def _from_hub(loader, name, **kwargs):
+    """Carga desde la caché local; si faltan archivos (p. ej. en un
+    computador nuevo), los descarga una sola vez de Hugging Face."""
+    try:
+        return loader(name, local_files_only=True, **kwargs)
+    except (OSError, ValueError):
+        print(f"[time_llm] '{name}' no está completo en la caché local; descargando pesos de PyTorch...", flush=True)
+        return loader(name, **kwargs)
+
+
 def load_windows(session: Path):
     x_all, y_all, rep_all, trial_all = [], [], [], []
     with (session / "manifest.csv").open(newline="", encoding="utf-8-sig") as stream:
@@ -50,12 +60,12 @@ class TimeLLMAdapter(nn.Module):
         super().__init__()
         self.backbone_id = backbone
         self.layers = layers
-        self.tokenizer = GPT2Tokenizer.from_pretrained(backbone, local_files_only=True)
+        self.tokenizer = _from_hub(GPT2Tokenizer.from_pretrained, backbone)
         self.tokenizer.pad_token = self.tokenizer.eos_token
-        config = GPT2Config.from_pretrained(backbone, local_files_only=True)
+        config = _from_hub(GPT2Config.from_pretrained, backbone)
         config.n_layer = layers
         self.backbone = (
-            GPT2Model.from_pretrained(backbone, config=config, local_files_only=True)
+            _from_hub(GPT2Model.from_pretrained, backbone, config=config)
             if load_pretrained else GPT2Model(config)
         )
         for parameter in self.backbone.parameters():

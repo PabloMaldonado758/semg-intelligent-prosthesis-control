@@ -124,7 +124,11 @@ end
                 end
             end
         end
-        if device.NumBytesAvailable>0
+        % Solo es atraso real si se agoto el presupuesto de lectura. Los bytes que
+        % llegan mientras MATLAB procesa este bloque son la telemetria siguiente:
+        % antes se descartaban junto con la muestra recien leida y, con ciclos
+        % mas lentos (modo LLM), nunca se completaba una muestra (FeedbackTimeout).
+        if budget<=0 && device.NumBytesAvailable>0
             droppedBytes=droppedBytes+device.NumBytesAvailable;
             traceLine('PC: exceso de datos pendientes; se descarta el buffer.');
             latest=[]; parser=[]; buffer=''; sampleTick=[];

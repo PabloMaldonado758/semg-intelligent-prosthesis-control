@@ -87,14 +87,7 @@ webwrite([server '/api/v1/models/unload'],struct('instance_id',instanceId),optio
 end
 
 function opts=options(c,timeout)
-token=''; if isfield(c,'llm_api_token'), token=char(c.llm_api_token); end
-if isempty(token), token=strtrim(getenv('LM_API_TOKEN')); end
-if isempty(token)
-    opts=weboptions('Timeout',timeout,'MediaType','application/json');
-else
-    opts=weboptions('Timeout',timeout,'MediaType','application/json',...
-        'HeaderFields',{'Authorization',['Bearer ' token]});
-end
+opts=agent_llm_weboptions(c,timeout,'MediaType','application/json');
 end
 
 function text=summary(report,contextLength)
